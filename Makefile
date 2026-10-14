@@ -22,6 +22,7 @@ GRUB_MKRESCUE ?= grub-mkrescue
 GRUB_DIR      ?= /usr/lib/grub/i386-pc
 GRUB_SLIM     := --fonts= --locales= --themes= --compress=xz
 OBJCOPY       ?= objcopy
+GRUB_LOG      := $(BUILD_DIR)/grub-mkrescue.log
 QEMU          := qemu-system-i386 -cdrom $(NAME)
 
 # Never leave a half-written ISO behind that looks up to date.
@@ -31,10 +32,12 @@ all: $(NAME)
 
 # The ISO gets a copy without debug info; gdb uses the full $(KERNEL).
 $(NAME): $(KERNEL) boot/grub.cfg $(PROFILE_STAMP)
-	mkdir -p $(ISO_DIR)/boot/grub
-	$(OBJCOPY) --strip-debug $(KERNEL) $(ISO_DIR)/boot/kernel.bin
-	cp boot/grub.cfg $(ISO_DIR)/boot/grub/grub.cfg
-	$(GRUB_MKRESCUE) -d $(GRUB_DIR) $(GRUB_SLIM) -o $@ $(ISO_DIR)
+	@mkdir -p $(ISO_DIR)/boot/grub
+	@$(OBJCOPY) --strip-debug $(KERNEL) $(ISO_DIR)/boot/kernel.bin
+	@cp boot/grub.cfg $(ISO_DIR)/boot/grub/grub.cfg
+	@# xorriso is chatty on stderr; keep its output in a log, show it only on failure.
+	@$(GRUB_MKRESCUE) -d $(GRUB_DIR) $(GRUB_SLIM) -o $@ $(ISO_DIR) > $(GRUB_LOG) 2>&1 \
+		|| { cat $(GRUB_LOG); exit 1; }
 
 # Always ask cargo; it only relinks (and so only bumps the mtime) when Rust,
 # boot.asm or linker.ld changed (see kernel/build.rs).
@@ -54,15 +57,15 @@ debug: $(NAME)
 	$(QEMU) -s -S
 
 clean:
-	rm -rf $(BUILD_DIR)
+	@rm -rf $(BUILD_DIR)
 
 fclean: clean
-	rm -f $(NAME)
+	@rm -f $(NAME)
 
 # Sequential, so `make -j re` can't build while fclean deletes.
 re:
-	$(MAKE) fclean
-	$(MAKE) all
+	@$(MAKE) --no-print-directory fclean
+	@$(MAKE) --no-print-directory all
 
 FORCE:
 
