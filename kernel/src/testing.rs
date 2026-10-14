@@ -3,10 +3,11 @@
 
 use core::any::type_name;
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::arch::x86::{halt_forever, port::outl};
 use crate::drivers::serial::Serial;
+use crate::sync::SpinLock;
 use crate::{serial_print, serial_println};
 
 /// Port of QEMU's `isa-debug-exit` device (see tools/qemu-runner.sh).
@@ -27,11 +28,11 @@ fn exit_qemu(code: ExitCode) -> ! {
 }
 
 /// A test the runner can name and run.
-pub trait Testable {
+pub trait Testable: Sync {
     fn run(&self);
 }
 
-impl<T: Fn()> Testable for T {
+impl<T: Fn() + Sync> Testable for T {
     fn run(&self) {
         serial_print!("{} ... ", type_name::<T>());
         self();
@@ -39,11 +40,49 @@ impl<T: Fn()> Testable for T {
     }
 }
 
+/// A `#[test_case]` that passes only if `test` panics; `check` then inspects what the
+/// Kernel's panic path left behind (e.g. on the VGA buffer).
+pub struct ShouldPanic {
+    pub name: &'static str,
+    pub test: fn(),
+    pub check: fn(),
+}
+
+/// The `check` of the [`ShouldPanic`] test running now, if any.
+static EXPECTED_PANIC: SpinLock<Option<fn()>> = SpinLock::new(None);
+
+impl Testable for ShouldPanic {
+    fn run(&self) {
+        serial_print!("{} ... ", self.name);
+        *EXPECTED_PANIC.lock() = Some(self.check);
+        (self.test)();
+        serial_println!("FAILED\n\ndid not panic");
+        exit_qemu(ExitCode::Failure)
+    }
+}
+
+type Tests = &'static [&'static dyn Testable];
+
+/// Every test, and the index of the one after the test running now: a panic never
+/// returns, so after an expected one the panic handler carries on from there. The
+/// panicked test's frames stay on the stack, so each [`ShouldPanic`] costs some stack.
+static TESTS: SpinLock<Tests> = SpinLock::new(&[]);
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
 /// Called by the generated `test_main` with every `#[test_case]` in the crate.
-pub fn runner(tests: &[&dyn Testable]) {
+pub fn runner(tests: &[&dyn Testable]) -> ! {
+    // SAFETY: `runner` never returns, so the caller's frame, and `tests` with it, is never freed.
+    let tests: Tests = unsafe { core::mem::transmute(tests) };
     Serial::init();
     serial_println!("running {} tests", tests.len());
-    for test in tests {
+    *TESTS.lock() = tests;
+    run_from(0)
+}
+
+fn run_from(first: usize) -> ! {
+    let tests = *TESTS.lock();
+    for (i, test) in tests.iter().enumerate().skip(first) {
+        NEXT.store(i + 1, Ordering::Relaxed);
         test.run();
     }
     serial_println!("test result: ok. {} passed", tests.len());
@@ -52,8 +91,18 @@ pub fn runner(tests: &[&dyn Testable]) {
 
 static PANICKING: AtomicBool = AtomicBool::new(false);
 
-/// A panic during tests is a failed test: report it and stop.
+/// A [`ShouldPanic`] test's panic goes through the Kernel's panic path and its
+/// `check`; any other panic is a failed test: report it and stop.
 pub fn panic(info: &PanicInfo) -> ! {
+    // Taken first, so a panic inside `check` counts as a failure.
+    let expected = EXPECTED_PANIC.lock().take();
+    if let Some(check) = expected {
+        // SAFETY: the panicking test never resumes, so whatever it held stays unused.
+        unsafe { crate::panic::show(info) };
+        check();
+        serial_println!("ok");
+        run_from(NEXT.load(Ordering::Relaxed));
+    }
     // If reporting the panic panics too, don't recurse until the stack overflows.
     if PANICKING.swap(true, Ordering::Relaxed) {
         exit_qemu(ExitCode::Failure);

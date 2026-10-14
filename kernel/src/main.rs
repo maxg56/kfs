@@ -6,6 +6,7 @@
 
 mod arch;
 mod drivers;
+mod panic;
 mod sync;
 mod terminal;
 #[cfg(test)]
@@ -41,8 +42,8 @@ pub extern "C" fn kmain(magic: u32, _info: u32) -> ! {
 
 #[cfg(not(test))]
 #[panic_handler]
-fn panic(_info: &PanicInfo) -> ! {
-    arch::x86::halt_forever()
+fn panic(info: &PanicInfo) -> ! {
+    panic::handle(info)
 }
 
 #[cfg(test)]

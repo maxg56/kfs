@@ -1,7 +1,7 @@
 //! x86 port I/O.
 //!
 //! Only the test harness uses these so far; drop each `allow` once
-//! the keyboard (#7) or the panic screen (#4) uses that function.
+//! other Kernel code (e.g. the keyboard, #7) uses that function.
 
 use core::arch::asm;
 
