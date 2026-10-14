@@ -11,41 +11,93 @@ const PLACEHOLDER: u8 = 0xFE;
 
 const BLANK_LINE: [Cell; WIDTH] = [Cell::BLANK; WIDTH];
 
+/// The byte a printable character is stored as: itself if printable ASCII, else [`PLACEHOLDER`].
+fn to_vga_byte(c: char) -> u8 {
+    match c {
+        ' '..='~' => c as u8,
+        _ => PLACEHOLDER,
+    }
+}
+
+/// Lines a Terminal keeps above the ones on the VGA buffer.
+pub const SCROLLBACK: usize = 100;
+
+/// Lines a Terminal keeps in all: the ones on the VGA buffer plus the Scrollback.
+const CAPACITY: usize = HEIGHT + SCROLLBACK;
+
 /// What a panic is printed in, whatever colour the Terminal was using.
 pub const PANIC_COLOR: ColorCode = ColorCode::new(Color::Red, Color::Black);
 
 /// A Terminal's contents, cursor and colour, kept apart from the VGA buffer it may be shown on.
 pub struct Terminal {
-    cells: [[Cell; WIDTH]; HEIGHT],
+    /// A ring of the last [`CAPACITY`] lines, oldest at `oldest`, newest (the cursor's) at `newest`.
+    lines: [[Cell; WIDTH]; CAPACITY],
+    /// Index in `lines` of the oldest line kept. Stored rather than derived from the line
+    /// count, so the cursor may later move back to an earlier line.
+    oldest: usize,
+    /// Index in `lines` of the line the cursor is on.
+    newest: usize,
     /// Colours given to the characters printed from now on.
     color: ColorCode,
-    row: usize,
     col: usize,
     /// The last character filled a line, so the cursor already moved to the next one;
     /// a `\n` right after it must not move it again.
     wrapped: bool,
-    /// Per line: it continues the previous one because that filled all columns (not because of `\n`).
-    continued: [bool; HEIGHT],
+    /// Per line of `lines`: it continues the previous one because that filled all
+    /// columns, not because of `\n`, so Backspace may cross back onto it.
+    continued: [bool; CAPACITY],
 }
 
 impl Terminal {
     pub const fn new() -> Self {
-        Self { cells: [BLANK_LINE; HEIGHT], color: ColorCode::DEFAULT, row: 0, col: 0, wrapped: false, continued: [false; HEIGHT] }
+        Self {
+            lines: [BLANK_LINE; CAPACITY],
+            oldest: 0,
+            newest: 0,
+            color: ColorCode::DEFAULT,
+            col: 0,
+            wrapped: false,
+            continued: [false; CAPACITY],
+        }
     }
 
-    /// Where the next character will be written, as (row, column).
+    /// How many lines are kept, the cursor's included.
+    fn kept(&self) -> usize {
+        (self.newest + CAPACITY - self.oldest) % CAPACITY + 1
+    }
+
+    /// Index in `lines` of the line on `row` of the VGA buffer: the bottom `HEIGHT`
+    /// lines kept, or all of them from the top while there are fewer.
+    fn line_index(&self, row: usize) -> usize {
+        let top = if self.kept() > HEIGHT { self.newest + CAPACITY - (HEIGHT - 1) } else { self.oldest };
+        (top + row) % CAPACITY
+    }
+
+    /// Where the next character will be written, as (row, column) of the VGA buffer.
     pub fn cursor(&self) -> (usize, usize) {
-        (self.row, self.col)
+        (self.kept().min(HEIGHT) - 1, self.col)
+    }
+
+    /// How many lines are kept, the cursor's included.
+    #[cfg(test)]
+    pub fn kept_lines(&self) -> usize {
+        self.kept()
+    }
+
+    /// The first byte of the `n`th kept line, counting from the oldest.
+    #[cfg(test)]
+    pub fn kept_line_start(&self, n: usize) -> u8 {
+        self.lines[(self.oldest + n) % CAPACITY][0].byte
     }
 
     #[cfg(test)]
     pub fn char_at(&self, row: usize, col: usize) -> u8 {
-        self.cells[row][col].byte
+        self.lines[self.line_index(row)][col].byte
     }
 
     #[cfg(test)]
     pub fn color_at(&self, row: usize, col: usize) -> ColorCode {
-        self.cells[row][col].color
+        self.lines[self.line_index(row)][col].color
     }
 
     /// Sets the colours of everything printed from now on.
@@ -56,22 +108,22 @@ impl Terminal {
     /// Writes `s` at the cursor, wrapping at the end of a line; `\n` starts a new line.
     pub fn print(&mut self, s: &str) {
         for c in s.chars() {
-            match c {
-                ' '..='~' | '\n' => self.write_byte(c as u8),
-                _ => self.write_byte(PLACEHOLDER),
-            }
+            self.write_byte(if c == '\n' { b'\n' } else { to_vga_byte(c) });
         }
     }
 
     fn write_byte(&mut self, byte: u8) {
         let wrapped = core::mem::replace(&mut self.wrapped, false);
         if byte == b'\n' {
-            if !wrapped {
+            if wrapped {
+                // The cursor already moved on; this `\n` only ends the full line for good.
+                self.continued[self.newest] = false;
+            } else {
                 self.new_line(false);
             }
             return;
         }
-        self.cells[self.row][self.col] = Cell { byte, color: self.color };
+        self.lines[self.newest][self.col] = Cell { byte, color: self.color };
         self.col += 1;
         if self.col == WIDTH {
             self.new_line(true);
@@ -79,36 +131,41 @@ impl Terminal {
         }
     }
 
-    /// Moves to the start of the next line, blanking it. Past the last line this
-    /// starts over at the top, until scrolling (#6) replaces it.
+    /// Moves to the start of a new line, blank in the current colour. Once `CAPACITY`
+    /// lines are kept, the new line takes the place of the oldest, which is dropped.
+    /// `continued` says the previous line filled all columns rather than ending with `\n`.
     fn new_line(&mut self, continued: bool) {
-        self.row = (self.row + 1) % HEIGHT;
+        self.newest = (self.newest + 1) % CAPACITY;
+        if self.newest == self.oldest {
+            self.oldest = (self.oldest + 1) % CAPACITY;
+        }
         self.col = 0;
-        self.continued[self.row] = continued;
-        self.cells[self.row] = BLANK_LINE;
+        self.lines[self.newest] = [Cell { byte: b' ', color: self.color }; WIDTH];
+        self.continued[self.newest] = continued;
     }
 
     /// Erases the character before the cursor. It may cross an automatic wrap back onto
     /// the full line above, never a line ended by `\n`; there it does nothing.
     pub fn backspace(&mut self) {
         if self.col == 0 {
-            if !self.continued[self.row] {
+            // Never move above the oldest line kept.
+            if !self.continued[self.newest] || self.newest == self.oldest {
                 return;
             }
-            self.continued[self.row] = false;
-            self.row = (self.row + HEIGHT - 1) % HEIGHT;
+            self.continued[self.newest] = false;
+            self.newest = (self.newest + CAPACITY - 1) % CAPACITY;
             self.col = WIDTH;
         }
         self.wrapped = false;
         self.col -= 1;
-        self.cells[self.row][self.col] = Cell::BLANK;
+        self.lines[self.newest][self.col] = Cell { byte: b' ', color: self.color };
     }
 
     /// Reacts to a key as typing would: characters and Enter print, Backspace erases.
     /// Other keys do nothing yet.
     pub fn echo(&mut self, key: Key) {
         match key {
-            Key::Char(c) => self.write_byte(if c.is_ascii() { c as u8 } else { PLACEHOLDER }),
+            Key::Char(c) => self.write_byte(to_vga_byte(c)),
             Key::Enter => self.write_byte(b'\n'),
             Key::Backspace => self.backspace(),
             Key::PageUp | Key::PageDown | Key::Function(_) => {}
@@ -117,10 +174,13 @@ impl Terminal {
 
     /// Draws the whole Terminal onto the VGA buffer and puts the hardware cursor at its cursor.
     fn show(&self) {
-        for (row, line) in self.cells.iter().enumerate() {
+        let kept = self.kept().min(HEIGHT);
+        for row in 0..HEIGHT {
+            let line = if row < kept { &self.lines[self.line_index(row)] } else { &BLANK_LINE };
             vga::write_at(row, 0, line);
         }
-        vga::move_cursor(self.row, self.col);
+        let (row, col) = self.cursor();
+        vga::move_cursor(row, col);
     }
 }
 
@@ -182,8 +242,8 @@ pub unsafe fn print_panic(args: fmt::Arguments) {
         terminal.print("\n");
     }
     let _ = terminal.write_fmt(args);
+    terminal.color = color; // so the line after the message is blank in the Terminal's own colours
     terminal.print("\n");
-    terminal.color = color;
     terminal.show();
 }
 
@@ -204,7 +264,7 @@ macro_rules! kprintln {
 #[cfg(test)]
 pub fn last_printed_line() -> [Cell; WIDTH] {
     let (row, _) = TERMINAL.lock().cursor();
-    let printed = (row + HEIGHT - 1) % HEIGHT;
+    let printed = row - 1; // callers have printed a line, so the cursor is below the first row
     core::array::from_fn(|col| vga::read_at(printed, col))
 }
 
@@ -235,8 +295,8 @@ fn set_color_applies_to_what_the_active_terminal_prints_next() {
     set_color(ColorCode::DEFAULT);
     kprintln!("cold");
     let (row, _) = TERMINAL.lock().cursor();
-    let hot = vga::read_at((row + HEIGHT - 2) % HEIGHT, 0);
-    let cold = vga::read_at((row + HEIGHT - 1) % HEIGHT, 0);
+    let hot = vga::read_at(row - 2, 0);
+    let cold = vga::read_at(row - 1, 0);
     assert_eq!(hot, Cell { byte: b'h', color: white_on_red });
     assert_eq!(cold, Cell { byte: b'c', color: ColorCode::DEFAULT });
 }
@@ -248,7 +308,7 @@ fn the_hardware_cursor_follows_every_print() {
     kprint!("abc");
     assert_eq!(vga::hardware_cursor(), (row, 3));
     kprintln!();
-    assert_eq!(vga::hardware_cursor(), ((row + 1) % HEIGHT, 0));
+    assert_eq!(vga::hardware_cursor(), ((row + 1).min(HEIGHT - 1), 0));
 }
 
 #[test_case]
@@ -322,6 +382,16 @@ fn printed_characters_take_the_current_colour() {
 }
 
 #[test_case]
+fn echo_shows_control_characters_as_the_placeholder() {
+    let mut terminal = Terminal::new();
+    terminal.echo(Key::Char('\n'));
+    terminal.echo(Key::Char('\u{1b}'));
+    assert_eq!(terminal.char_at(0, 0), PLACEHOLDER);
+    assert_eq!(terminal.char_at(0, 1), PLACEHOLDER);
+    assert_eq!(terminal.cursor(), (0, 2));
+}
+
+#[test_case]
 fn non_ascii_characters_show_as_one_placeholder() {
     let mut terminal = Terminal::new();
     terminal.print("é!");
@@ -348,6 +418,11 @@ fn backspace_at_the_start_of_a_line_ended_by_enter_does_nothing() {
     terminal.backspace();
     assert_eq!(terminal.cursor(), (1, 0));
     assert_eq!(terminal.char_at(0, 1), b'b');
+}
+
+// Apart from the test above: two 20 KB Terminals alive in one frame would strain the stack.
+#[test_case]
+fn backspace_on_an_empty_terminal_does_nothing() {
     let mut terminal = Terminal::new();
     terminal.backspace();
     assert_eq!(terminal.cursor(), (0, 0));
@@ -369,6 +444,31 @@ fn backspace_crosses_an_automatic_wrap_and_erases_the_80th_character() {
     assert_eq!(terminal.cursor(), (1, 0));
     terminal.backspace();
     assert_eq!(terminal.cursor(), (1, 0));
+}
+
+#[test_case]
+fn enter_right_after_a_full_line_ends_it_for_backspace() {
+    let mut terminal = Terminal::new();
+    for _ in 0..8 {
+        terminal.print("0123456789");
+    }
+    terminal.print("\n"); // absorbed: the cursor is already on the next line
+    terminal.backspace();
+    assert_eq!(terminal.cursor(), (1, 0));
+    assert_eq!(terminal.char_at(0, 79), b'9');
+}
+
+#[test_case]
+fn backspace_crosses_a_wrap_after_the_oldest_line_was_dropped() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, CAPACITY - 1);
+    for _ in 0..8 {
+        terminal.print("0123456789"); // the wrap drops the oldest kept line
+    }
+    let kept = terminal.kept_lines();
+    terminal.backspace();
+    assert_eq!(terminal.kept_lines(), kept - 1);
+    assert_eq!(terminal.cursor(), (HEIGHT - 1, 79));
 }
 
 #[test_case]
@@ -400,4 +500,84 @@ fn echo_prints_characters_and_handles_enter_and_backspace() {
     assert_eq!(terminal.char_at(0, 2), b' ');
     assert_eq!(terminal.char_at(1, 0), b'x');
     assert_eq!(terminal.cursor(), (1, 1));
+}
+
+/// Prints `n` lines, line `i` starting with byte `i + 11` (never `\n`), for `n` up to 245.
+#[cfg(test)]
+fn print_numbered_lines(terminal: &mut Terminal, n: usize) {
+    for i in 0..n {
+        terminal.write_byte(i as u8 + 11);
+        terminal.print("\n");
+    }
+}
+
+#[test_case]
+fn the_cursor_stops_at_the_last_row_and_the_newest_line_stays_visible() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, HEIGHT - 1);
+    assert_eq!(terminal.cursor(), (HEIGHT - 1, 0));
+    assert_eq!(terminal.char_at(0, 0), 11);
+    terminal.print("\n");
+    assert_eq!(terminal.cursor(), (HEIGHT - 1, 0));
+    assert_eq!(terminal.char_at(HEIGHT - 2, 0), b' '); // the line the cursor was on
+    assert_eq!(terminal.char_at(0, 0), 12); // the first line scrolled off
+}
+
+#[test_case]
+fn a_new_line_after_scrolling_is_blank() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 40);
+    assert_eq!(terminal.char_at(HEIGHT - 1, 0), b' ');
+}
+
+#[test_case]
+fn a_new_line_takes_the_current_colour() {
+    let blue = ColorCode::new(Color::White, Color::Blue);
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 30);
+    terminal.set_color(blue);
+    terminal.print("\n");
+    assert_eq!(terminal.color_at(HEIGHT - 1, WIDTH - 1), blue);
+}
+
+#[test_case]
+fn the_last_hundred_lines_above_the_screen_are_kept() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 200);
+    assert_eq!(terminal.kept_lines(), CAPACITY);
+    // 200 lines printed, the 76 oldest dropped: lines 76..=199 stay, then the cursor's.
+    assert_eq!(terminal.kept_line_start(0), 76 + 11);
+    assert_eq!(terminal.kept_line_start(CAPACITY - 2), 199 + 11);
+}
+
+#[test_case]
+fn the_ring_wraps_around_repeatedly() {
+    let mut terminal = Terminal::new();
+    for _ in 0..5 {
+        print_numbered_lines(&mut terminal, 200);
+    }
+    assert_eq!(terminal.kept_lines(), CAPACITY);
+    assert_eq!(terminal.kept_line_start(0), 76 + 11);
+    assert_eq!(terminal.char_at(HEIGHT - 2, 0), 199 + 11);
+}
+
+#[test_case]
+fn lines_are_dropped_only_once_the_ring_is_full() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, CAPACITY - 1);
+    assert_eq!(terminal.kept_lines(), CAPACITY);
+    assert_eq!(terminal.kept_line_start(0), 11);
+    print_numbered_lines(&mut terminal, 1);
+    assert_eq!(terminal.kept_line_start(0), 12);
+}
+
+#[test_case]
+fn wrapping_a_long_line_also_scrolls() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, HEIGHT - 1);
+    for _ in 0..8 {
+        terminal.print("0123456789");
+    }
+    assert_eq!(terminal.cursor(), (HEIGHT - 1, 0));
+    assert_eq!(terminal.char_at(HEIGHT - 2, 79), b'9');
 }

@@ -40,8 +40,9 @@ pub extern "C" fn kmain(magic: u32, _info: u32) -> ! {
     kprintln!("42");
     // Until interrupts exist (KFS-4), poll the keyboard and echo what is typed.
     loop {
-        if let Some(key) = drivers::keyboard::next_key() {
-            terminal::echo(key);
+        match drivers::keyboard::next_key() {
+            Some(key) => terminal::echo(key),
+            None => core::hint::spin_loop(),
         }
     }
 }

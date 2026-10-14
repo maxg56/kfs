@@ -4,7 +4,7 @@ MB_MAGIC    equ 0x1BADB002
 MB_FLAGS    equ (1 << 1)                   ; provide memory info (read from KFS-3)
 MB_CHECKSUM equ -(MB_MAGIC + MB_FLAGS)
 
-STACK_SIZE  equ 16 * 1024
+STACK_SIZE  equ 64 * 1024
 
 section .multiboot
 align 4

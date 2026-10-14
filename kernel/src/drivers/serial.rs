@@ -13,7 +13,7 @@ const TRANSMIT_EMPTY: u8 = 0x20;
 ///
 /// [`Serial::init`] must run before the first write; real 16550s don't start in a
 /// usable state. Writes are not synchronised: fine while only the test harness
-/// prints, to revisit when other code (e.g. the keyboard, #7) does too.
+/// prints, to revisit when other code (e.g. a panic report over serial) does too.
 pub struct Serial;
 
 impl Serial {

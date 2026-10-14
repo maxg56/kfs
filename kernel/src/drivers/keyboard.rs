@@ -11,6 +11,8 @@ const STATUS_PORT: u16 = 0x64;
 /// PS/2 controller data port.
 const DATA_PORT: u16 = 0x60;
 const OUTPUT_FULL: u8 = 1;
+/// Status bit: the waiting byte comes from the auxiliary device (a PS/2 mouse), not the keyboard.
+const FROM_AUX: u8 = 0x20;
 
 /// A key press, with the layout and Shift already applied. Releases are never reported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,8 +115,12 @@ pub fn next_key() -> Option<Key> {
         return None;
     }
     // SAFETY: the status says a byte is waiting on the PS/2 data port; reading it consumes it.
-    let scancode = unsafe { inb(DATA_PORT) };
-    DECODER.lock().feed(scancode)
+    let byte = unsafe { inb(DATA_PORT) };
+    // Mouse packets share the data port; they are no scancodes.
+    if status & FROM_AUX != 0 {
+        return None;
+    }
+    DECODER.lock().feed(byte)
 }
 
 #[cfg(test)]
