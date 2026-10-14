@@ -12,6 +12,8 @@ const BUFFER: *mut u16 = 0xB8000 as *mut u16;
 const CRTC_INDEX: u16 = 0x3D4;
 const CRTC_DATA: u16 = 0x3D5;
 const CURSOR_START: u8 = 0x0A;
+/// Bit of `CURSOR_START` that hides the cursor.
+const CURSOR_DISABLE: u8 = 0x20;
 const CURSOR_END: u8 = 0x0B;
 const CURSOR_HIGH: u8 = 0x0E;
 const CURSOR_LOW: u8 = 0x0F;
@@ -165,6 +167,20 @@ pub fn move_cursor(row: usize, col: usize) {
     }
 }
 
+/// Shows or hides the hardware cursor, wherever it is.
+pub fn set_cursor_visible(visible: bool) {
+    let start = crtc_read(CURSOR_START);
+    let start = if visible { start & !CURSOR_DISABLE } else { start | CURSOR_DISABLE };
+    // SAFETY: only the cursor disable bit changes; the other bits are kept.
+    unsafe { crtc_write(CURSOR_START, start) };
+}
+
+/// Whether the hardware cursor is shown.
+#[cfg(test)]
+pub fn cursor_visible() -> bool {
+    crtc_read(CURSOR_START) & CURSOR_DISABLE == 0
+}
+
 /// Where the hardware cursor is, as (row, column).
 #[cfg(test)]
 pub fn hardware_cursor() -> (usize, usize) {
@@ -192,6 +208,14 @@ fn move_cursor_sets_the_hardware_cursor() {
     assert_eq!(hardware_cursor(), (24, 79));
     move_cursor(3, 7);
     assert_eq!(hardware_cursor(), (3, 7));
+}
+
+#[test_case]
+fn the_hardware_cursor_can_be_hidden_and_shown() {
+    set_cursor_visible(false);
+    assert!(!cursor_visible());
+    set_cursor_visible(true);
+    assert!(cursor_visible());
 }
 
 #[test_case]

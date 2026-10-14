@@ -25,6 +25,9 @@ pub const SCROLLBACK: usize = 100;
 /// Lines a Terminal keeps in all: the ones on the VGA buffer plus the Scrollback.
 const CAPACITY: usize = HEIGHT + SCROLLBACK;
 
+/// Lines PgUp and PgDn move the view by: one screen minus a line of overlap.
+const PAGE: usize = HEIGHT - 1;
+
 /// What a panic is printed in, whatever colour the Terminal was using.
 pub const PANIC_COLOR: ColorCode = ColorCode::new(Color::Red, Color::Black);
 
@@ -46,6 +49,10 @@ pub struct Terminal {
     /// Per line of `lines`: it continues the previous one because that filled all
     /// columns, not because of `\n`, so Backspace may cross back onto it.
     continued: [bool; CAPACITY],
+    /// How many lines the view is scrolled up from the newest one (0: the bottom). At most
+    /// `max_view()`; the VGA buffer shows the lines that far back, and the cursor is hidden
+    /// whenever this isn't 0.
+    view: usize,
 }
 
 impl Terminal {
@@ -58,7 +65,23 @@ impl Terminal {
             col: 0,
             wrapped: false,
             continued: [false; CAPACITY],
+            view: 0,
         }
+    }
+
+    /// How far the view can scroll up: the kept lines above the ones that fill the VGA buffer.
+    fn max_view(&self) -> usize {
+        self.kept().saturating_sub(HEIGHT)
+    }
+
+    /// Scrolls the view up by a page, to the oldest line kept at most.
+    pub fn page_up(&mut self) {
+        self.view = (self.view + PAGE).min(self.max_view());
+    }
+
+    /// Scrolls the view down by a page, to the newest line at most.
+    pub fn page_down(&mut self) {
+        self.view = self.view.saturating_sub(PAGE);
     }
 
     /// How many lines are kept, the cursor's included.
@@ -67,9 +90,10 @@ impl Terminal {
     }
 
     /// Index in `lines` of the line on `row` of the VGA buffer: the bottom `HEIGHT`
-    /// lines kept, or all of them from the top while there are fewer.
+    /// lines kept (`view` lines further back if scrolled), or all of them from the top
+    /// while there are fewer.
     fn line_index(&self, row: usize) -> usize {
-        let top = if self.kept() > HEIGHT { self.newest + CAPACITY - (HEIGHT - 1) } else { self.oldest };
+        let top = if self.kept() > HEIGHT { self.newest + CAPACITY - (HEIGHT - 1) - self.view } else { self.oldest };
         (top + row) % CAPACITY
     }
 
@@ -142,6 +166,10 @@ impl Terminal {
         self.col = 0;
         self.lines[self.newest] = [Cell { byte: b' ', color: self.color }; WIDTH];
         self.continued[self.newest] = continued;
+        if self.view > 0 {
+            // Keep the same lines in view; old ones may have dropped out of the ring.
+            self.view = (self.view + 1).min(self.max_view());
+        }
     }
 
     /// Erases the character before the cursor. It may cross an automatic wrap back onto
@@ -161,18 +189,31 @@ impl Terminal {
         self.lines[self.newest][self.col] = Cell { byte: b' ', color: self.color };
     }
 
-    /// Reacts to a key as typing would: characters and Enter print, Backspace erases.
-    /// Other keys do nothing yet.
+    /// Reacts to a key as typing would: characters and Enter print, Backspace erases,
+    /// PgUp and PgDn scroll the view. Other keys do nothing yet.
     pub fn echo(&mut self, key: Key) {
+        // Typing first returns the view to the bottom.
         match key {
-            Key::Char(c) => self.write_byte(to_vga_byte(c)),
-            Key::Enter => self.write_byte(b'\n'),
-            Key::Backspace => self.backspace(),
-            Key::PageUp | Key::PageDown | Key::Function(_) => {}
+            Key::Char(c) => {
+                self.view = 0;
+                self.write_byte(to_vga_byte(c));
+            }
+            Key::Enter => {
+                self.view = 0;
+                self.write_byte(b'\n');
+            }
+            Key::Backspace => {
+                self.view = 0;
+                self.backspace();
+            }
+            Key::PageUp => self.page_up(),
+            Key::PageDown => self.page_down(),
+            Key::Function(_) => {}
         }
     }
 
-    /// Draws the whole Terminal onto the VGA buffer and puts the hardware cursor at its cursor.
+    /// Draws the Terminal's view onto the VGA buffer and puts the hardware cursor at its
+    /// cursor, or hides it while the view has scrolled the cursor's line off.
     fn show(&self) {
         let kept = self.kept().min(HEIGHT);
         for row in 0..HEIGHT {
@@ -181,6 +222,7 @@ impl Terminal {
         }
         let (row, col) = self.cursor();
         vga::move_cursor(row, col);
+        vga::set_cursor_visible(self.view == 0);
     }
 }
 
@@ -580,4 +622,122 @@ fn wrapping_a_long_line_also_scrolls() {
     }
     assert_eq!(terminal.cursor(), (HEIGHT - 1, 0));
     assert_eq!(terminal.char_at(HEIGHT - 2, 79), b'9');
+}
+
+/// The byte at the top row of the view, for the scrolling tests.
+#[cfg(test)]
+fn top(terminal: &Terminal) -> u8 {
+    terminal.char_at(0, 0)
+}
+
+#[test_case]
+fn page_up_shows_older_lines_a_page_at_a_time() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 60);
+    let bottom = top(&terminal);
+    terminal.page_up();
+    assert_eq!(top(&terminal), bottom - 24);
+    terminal.page_up();
+    assert_eq!(top(&terminal), bottom - 36); // only 36 lines above the screen: clamped
+}
+
+#[test_case]
+fn page_up_stops_at_the_oldest_line_kept() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 200);
+    for _ in 0..10 {
+        terminal.page_up();
+    }
+    assert_eq!(top(&terminal), terminal.kept_line_start(0));
+    assert_eq!(terminal.view, SCROLLBACK);
+}
+
+#[test_case]
+fn page_up_does_nothing_while_everything_fits() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 10);
+    terminal.page_up();
+    assert_eq!(top(&terminal), 11);
+    assert_eq!(terminal.view, 0);
+}
+
+#[test_case]
+fn page_down_moves_back_to_the_newest_output() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 100);
+    let bottom = top(&terminal);
+    terminal.page_up();
+    terminal.page_up();
+    terminal.page_down();
+    assert_eq!(top(&terminal), bottom - 24);
+    terminal.page_down();
+    assert_eq!(top(&terminal), bottom);
+    terminal.page_down();
+    assert_eq!(top(&terminal), bottom);
+}
+
+#[test_case]
+fn output_while_scrolled_up_keeps_the_same_lines_in_view() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 60);
+    terminal.page_up();
+    let shown = top(&terminal);
+    print_numbered_lines(&mut terminal, 3);
+    assert_eq!(top(&terminal), shown);
+    terminal.page_down();
+    terminal.page_down();
+    assert_eq!(terminal.view, 0);
+}
+
+#[test_case]
+fn output_at_the_scrollback_limit_clamps_the_view() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 200);
+    for _ in 0..10 {
+        terminal.page_up();
+    }
+    print_numbered_lines(&mut terminal, 5);
+    assert_eq!(terminal.view, SCROLLBACK);
+    assert_eq!(top(&terminal), terminal.kept_line_start(0));
+}
+
+#[test_case]
+fn typing_returns_the_view_to_the_bottom_before_echoing() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 60);
+    for key in [Key::Char('a'), Key::Enter, Key::Backspace] {
+        terminal.echo(Key::PageUp);
+        assert_ne!(terminal.view, 0);
+        terminal.echo(key);
+        assert_eq!(terminal.view, 0);
+    }
+    terminal.echo(Key::PageUp);
+    terminal.echo(Key::Char('z'));
+    assert_eq!(terminal.char_at(HEIGHT - 1, 0), b'z');
+}
+
+#[test_case]
+fn page_keys_scroll_the_view_when_echoed() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 60);
+    terminal.echo(Key::PageUp);
+    assert_eq!(terminal.view, 24);
+    terminal.echo(Key::PageDown);
+    assert_eq!(terminal.view, 0);
+}
+
+#[test_case]
+fn the_hardware_cursor_is_hidden_while_its_line_is_off_the_vga_buffer() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 60);
+    terminal.show();
+    assert!(vga::cursor_visible());
+    terminal.echo(Key::PageUp);
+    terminal.show();
+    assert!(!vga::cursor_visible());
+    assert_eq!(vga::read_at(0, 0).byte, top(&terminal));
+    terminal.echo(Key::PageDown);
+    terminal.show();
+    assert!(vga::cursor_visible());
+    assert_eq!(vga::hardware_cursor(), (HEIGHT - 1, 0));
 }
