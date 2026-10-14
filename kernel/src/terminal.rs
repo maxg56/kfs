@@ -233,28 +233,71 @@ impl fmt::Write for Terminal {
     }
 }
 
-/// The Active Terminal; this lock is the only way to reach it.
+/// How many Terminals exist; F1 to `COUNT` select them.
+pub const COUNT: usize = 4;
+
+/// Every Terminal and which one is the Active Terminal.
+struct Terminals {
+    all: [Terminal; COUNT],
+    /// Index in `all` of the Active Terminal.
+    active: usize,
+}
+
+impl Terminals {
+    const fn new() -> Self {
+        Self { all: [const { Terminal::new() }; COUNT], active: 0 }
+    }
+
+    fn active(&mut self) -> &mut Terminal {
+        &mut self.all[self.active]
+    }
+
+    /// Makes Terminal `index` the Active Terminal and shows it on the VGA buffer.
+    fn switch_to(&mut self, index: usize) {
+        self.active = index;
+        self.all[index].show();
+    }
+}
+
+/// All Terminals and the Active Terminal's index, behind a single lock.
+///
+/// One lock for the lot rather than one per Terminal: every operation either touches
+/// only the Active Terminal or changes which one that is, and a switch must not
+/// interleave with a print (the print would land on one Terminal and be shown as
+/// another). The lock is the only way to reach any Terminal.
 ///
 /// The lock isn't reentrant: printing while it is held spins forever. A panic inside
 /// `_print` still prints, because [`print_panic`] force-unlocks it.
-static TERMINAL: SpinLock<Terminal> = SpinLock::new(Terminal::new());
+static TERMINALS: SpinLock<Terminals> = SpinLock::new(Terminals::new());
 
 /// Sets up the VGA buffer and shows the Active Terminal on it, replacing whatever
 /// the BIOS and GRUB left there.
 pub fn init() {
     vga::init();
-    TERMINAL.lock().show();
+    let mut terminals = TERMINALS.lock();
+    let active = terminals.active;
+    terminals.switch_to(active);
 }
 
 /// Sets the colours of everything printed on the Active Terminal from now on.
 #[cfg_attr(not(test), allow(dead_code))] // until the Shell or kmain picks colours
 pub fn set_color(color: ColorCode) {
-    TERMINAL.lock().set_color(color);
+    TERMINALS.lock().active().set_color(color);
 }
 
-/// Echoes a key press onto the Active Terminal, then shows it on the VGA buffer.
+/// Reacts to a key press: F1 to F`COUNT` make that Terminal the Active Terminal (the
+/// others, and the Active Terminal's own key, do nothing); any other key is echoed
+/// onto the Active Terminal, which is then shown on the VGA buffer.
 pub fn echo(key: Key) {
-    let mut terminal = TERMINAL.lock();
+    let mut terminals = TERMINALS.lock();
+    if let Key::Function(n) = key {
+        let n = usize::from(n);
+        if (1..=COUNT).contains(&n) && n - 1 != terminals.active {
+            terminals.switch_to(n - 1);
+        }
+        return;
+    }
+    let terminal = terminals.active();
     terminal.echo(key);
     terminal.show();
 }
@@ -263,22 +306,26 @@ pub fn echo(key: Key) {
 #[doc(hidden)]
 pub fn _print(args: fmt::Arguments) {
     use fmt::Write as _;
-    let mut terminal = TERMINAL.lock();
+    let mut terminals = TERMINALS.lock();
+    let terminal = terminals.active();
     let _ = terminal.write_fmt(args);
     terminal.show();
 }
 
-/// Prints `args` in red on a line of its own of the Active Terminal, even if its
-/// lock is held, then shows it on the VGA buffer.
+/// Makes Terminal 1 the Active Terminal, so a panic is always found in the same place,
+/// and prints `args` in red on a line of its own of it, even if the lock is held.
+/// Then shows it on the VGA buffer.
 ///
 /// # Safety
 ///
 /// Whatever holds the lock, if anything, must never resume (e.g. the CPU halts next).
 pub unsafe fn print_panic(args: fmt::Arguments) {
     use fmt::Write as _;
-    // SAFETY: by the caller's contract, the holder never touches the Terminal again.
-    unsafe { TERMINAL.force_unlock() };
-    let mut terminal = TERMINAL.lock();
+    // SAFETY: by the caller's contract, the holder never touches the Terminals again.
+    unsafe { TERMINALS.force_unlock() };
+    let mut terminals = TERMINALS.lock();
+    terminals.active = 0;
+    let terminal = terminals.active();
     let color = core::mem::replace(&mut terminal.color, PANIC_COLOR);
     if terminal.cursor().1 != 0 {
         terminal.print("\n");
@@ -286,6 +333,7 @@ pub unsafe fn print_panic(args: fmt::Arguments) {
     let _ = terminal.write_fmt(args);
     terminal.color = color; // so the line after the message is blank in the Terminal's own colours
     terminal.print("\n");
+    terminal.view = 0; // a Terminal left scrolled up would keep the message out of view
     terminal.show();
 }
 
@@ -305,15 +353,15 @@ macro_rules! kprintln {
 /// The VGA buffer line just above the Active Terminal's cursor.
 #[cfg(test)]
 pub fn last_printed_line() -> [Cell; WIDTH] {
-    let (row, _) = TERMINAL.lock().cursor();
+    let (row, _) = TERMINALS.lock().active().cursor();
     let printed = row - 1; // callers have printed a line, so the cursor is below the first row
     core::array::from_fn(|col| vga::read_at(printed, col))
 }
 
-/// Runs `f` while the Active Terminal's lock is held.
+/// Runs `f` while the Terminals' lock is held.
 #[cfg(test)]
 pub fn with_lock_held(f: fn()) {
-    let _terminal = TERMINAL.lock();
+    let _terminals = TERMINALS.lock();
     f();
 }
 
@@ -336,7 +384,7 @@ fn set_color_applies_to_what_the_active_terminal_prints_next() {
     kprintln!("hot");
     set_color(ColorCode::DEFAULT);
     kprintln!("cold");
-    let (row, _) = TERMINAL.lock().cursor();
+    let (row, _) = TERMINALS.lock().active().cursor();
     let hot = vga::read_at(row - 2, 0);
     let cold = vga::read_at(row - 1, 0);
     assert_eq!(hot, Cell { byte: b'h', color: white_on_red });
@@ -346,7 +394,7 @@ fn set_color_applies_to_what_the_active_terminal_prints_next() {
 #[test_case]
 fn the_hardware_cursor_follows_every_print() {
     kprintln!();
-    let (row, _) = TERMINAL.lock().cursor();
+    let (row, _) = TERMINALS.lock().active().cursor();
     kprint!("abc");
     assert_eq!(vga::hardware_cursor(), (row, 3));
     kprintln!();
@@ -364,7 +412,7 @@ fn kprintln_formats_onto_the_vga_buffer() {
 #[test_case]
 fn init_replaces_what_was_on_the_vga_buffer() {
     kprintln!();
-    let (row, _) = TERMINAL.lock().cursor(); // a line `new_line` just blanked
+    let (row, _) = TERMINALS.lock().active().cursor(); // a line `new_line` just blanked
     vga::write_at(row, 0, &[Cell { byte: b'G', color: ColorCode::new(Color::Black, Color::White) }]);
     init();
     assert_eq!(vga::read_at(row, 0), Cell::BLANK);
@@ -624,6 +672,97 @@ fn wrapping_a_long_line_also_scrolls() {
     assert_eq!(terminal.char_at(HEIGHT - 2, 79), b'9');
 }
 
+/// Index of the Active Terminal.
+#[cfg(test)]
+fn active_index() -> usize {
+    TERMINALS.lock().active
+}
+
+/// The VGA buffer's characters on `row`.
+#[cfg(test)]
+fn vga_bytes_of_row(row: usize) -> [u8; WIDTH] {
+    core::array::from_fn(|col| vga::read_at(row, col).byte)
+}
+
+#[test_case]
+fn function_keys_switch_the_active_terminal_and_restore_it_exactly() {
+    echo(Key::Function(1));
+    kprintln!("one");
+    let cursor1 = TERMINALS.lock().active().cursor();
+    let shown1: [[u8; WIDTH]; HEIGHT] = core::array::from_fn(vga_bytes_of_row);
+
+    echo(Key::Function(2));
+    assert_eq!(active_index(), 1);
+    assert_ne!(&vga_bytes_of_row(cursor1.0 - 1)[..3], b"one");
+    kprint!("two");
+    let cursor2 = TERMINALS.lock().active().cursor();
+    assert_eq!(&vga_bytes_of_row(cursor2.0)[..3], b"two");
+    assert_eq!(vga::hardware_cursor(), cursor2);
+
+    echo(Key::Function(1));
+    assert_eq!(active_index(), 0);
+    let shown_again: [[u8; WIDTH]; HEIGHT] = core::array::from_fn(vga_bytes_of_row);
+    assert!(shown1 == shown_again);
+    assert_eq!(vga::hardware_cursor(), cursor1);
+}
+
+#[test_case]
+fn output_and_input_reach_only_the_active_terminal() {
+    echo(Key::Function(3));
+    echo(Key::Char('q'));
+    kprint!("w");
+    {
+        let terminals = TERMINALS.lock();
+        let active = terminals.active;
+        for (i, terminal) in terminals.all.iter().enumerate() {
+            let (row, col) = terminal.cursor();
+            let typed = col >= 2 && terminal.char_at(row, col - 2) == b'q';
+            assert_eq!(typed, i == active);
+        }
+    }
+    echo(Key::Function(1));
+}
+
+#[test_case]
+fn each_terminal_keeps_its_own_colour() {
+    let white_on_red = ColorCode::new(Color::White, Color::Red);
+    echo(Key::Function(4));
+    set_color(white_on_red);
+    echo(Key::Function(1));
+    set_color(ColorCode::DEFAULT);
+    kprintln!("x");
+    echo(Key::Function(4));
+    kprintln!("y");
+    let (row, _) = TERMINALS.lock().active().cursor();
+    assert_eq!(vga::read_at(row - 1, 0), Cell { byte: b'y', color: white_on_red });
+    echo(Key::Function(1));
+    set_color(ColorCode::DEFAULT);
+}
+
+#[test_case]
+fn unknown_function_keys_and_the_active_ones_own_key_do_nothing() {
+    echo(Key::Function(1));
+    kprint!("keep");
+    let before = vga::hardware_cursor();
+    echo(Key::Function(0));
+    echo(Key::Function(COUNT as u8 + 1));
+    echo(Key::Function(255));
+    echo(Key::Function(1));
+    assert_eq!(active_index(), 0);
+    assert_eq!(vga::hardware_cursor(), before);
+    assert_eq!(&vga_bytes_of_row(before.0)[before.1 - 4..before.1], b"keep");
+}
+
+#[test_case]
+fn a_panic_would_show_on_terminal_1_even_from_another() {
+    echo(Key::Function(3));
+    // SAFETY: nothing holds the lock; this test is the only user of the Terminals.
+    unsafe { print_panic(format_args!("boom")) };
+    assert_eq!(active_index(), 0);
+    let (row, _) = TERMINALS.lock().active().cursor();
+    assert_eq!(&vga_bytes_of_row(row - 1)[..4], b"boom");
+}
+
 /// The byte at the top row of the view, for the scrolling tests.
 #[cfg(test)]
 fn top(terminal: &Terminal) -> u8 {
@@ -740,4 +879,17 @@ fn the_hardware_cursor_is_hidden_while_its_line_is_off_the_vga_buffer() {
     terminal.show();
     assert!(vga::cursor_visible());
     assert_eq!(vga::hardware_cursor(), (HEIGHT - 1, 0));
+}
+
+#[test_case]
+fn a_panic_is_shown_even_if_terminal_1_was_scrolled_up() {
+    for _ in 0..30 {
+        kprintln!("filler");
+    }
+    echo(Key::PageUp);
+    assert!(TERMINALS.lock().active().view > 0);
+    // SAFETY: nothing holds the lock; this test is the only user of the Terminals.
+    unsafe { print_panic(format_args!("seen")) };
+    assert_eq!(TERMINALS.lock().active().view, 0);
+    assert_eq!(&last_printed_line().map(|cell| cell.byte)[..4], b"seen");
 }
