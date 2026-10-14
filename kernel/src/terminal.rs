@@ -280,7 +280,6 @@ pub fn init() {
 }
 
 /// Sets the colours of everything printed on the Active Terminal from now on.
-#[cfg_attr(not(test), allow(dead_code))] // until the Shell or kmain picks colours
 pub fn set_color(color: ColorCode) {
     TERMINALS.lock().active().set_color(color);
 }

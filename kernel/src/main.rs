@@ -5,6 +5,7 @@
 #![reexport_test_harness_main = "test_main"]
 
 mod arch;
+mod banner;
 mod drivers;
 mod panic;
 mod sync;
@@ -37,7 +38,7 @@ pub extern "C" fn kmain(magic: u32, _info: u32) -> ! {
     #[cfg(test)]
     test_main();
 
-    kprintln!("42");
+    banner::show();
     // Until interrupts exist (KFS-4), poll the keyboard and echo what is typed.
     loop {
         match drivers::keyboard::next_key() {

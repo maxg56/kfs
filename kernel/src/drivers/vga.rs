@@ -29,7 +29,6 @@ const MODE_CONTROL: u8 = 0x10 | 0x20;
 const BLINK: u8 = 0x08;
 
 /// The 16 colours of the VGA text-mode palette.
-#[allow(dead_code)] // the whole palette, whether or not the Kernel uses each colour yet
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Color {

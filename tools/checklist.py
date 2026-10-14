@@ -53,7 +53,9 @@ class Monitor:
 
 def steps(m):
     """Each step acts, then yields (name, what its screenshot must show)."""
-    yield "boot", '"42", then the underline cursor on the next line'
+    yield "boot", ('"42" in large letters, one colour per line (light red, yellow, light green, light cyan, '
+                   'light blue, light magenta, white, light grey); below, 16 solid background swatches from black '
+                   'to white, the bright ones not blinking; the underline cursor on the next line')
     m.type("a A 1 ! - _ [ { ; :"); m.keys("ret")
     m.type("ab"); m.keys("backspace", "ret", "backspace")
     yield "keys", '"a A 1 ! - _ [ { ; :", then "a" (the Backspace after Enter did nothing)'
@@ -63,7 +65,7 @@ def steps(m):
         m.type(f"l{i:02d}"); m.keys("ret")
     yield "scroll", '"l29" on the second-to-last row; the newest (empty) line at the bottom'
     m.keys("pgup")
-    yield "pgup", '"42" back on the top row (only 11 lines to go up), no cursor'
+    yield "pgup", 'the top of the "42" banner back on the top row (only 20 lines to go up), no cursor'
     m.keys("pgdn")
     yield "pgdn", "same as scroll"
     m.keys("pgup"); m.type("q")
