@@ -41,7 +41,6 @@ pub unsafe fn show(info: &PanicInfo) {
 
 #[cfg(test)]
 mod tests {
-    use crate::drivers::vga;
     use crate::terminal;
     use crate::testing::ShouldPanic;
 
@@ -54,8 +53,9 @@ mod tests {
         assert!(text.starts_with(prefix), "no panic on the last line");
         assert!(text[prefix.len()..].starts_with(location), "wrong location");
         assert!(text.windows(message.len()).any(|w| w == message), "message missing");
-        assert!(line.iter().all(|cell| cell.color == vga::RED || cell.byte == b' '));
-        assert_eq!(line[0].color, vga::RED);
+        let red = terminal::PANIC_COLOR;
+        assert!(line.iter().all(|cell| cell.color == red || cell.byte == b' '));
+        assert_eq!(line[0].color, red);
     }
 
     #[test_case]

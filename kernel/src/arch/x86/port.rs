@@ -1,7 +1,6 @@
 //! x86 port I/O.
 //!
-//! Only the test harness uses these so far; drop each `allow` once
-//! other Kernel code (e.g. the keyboard, #7) uses that function.
+//! `outl` only serves the test harness so far; drop its `allow` once other Kernel code uses it.
 
 use core::arch::asm;
 
@@ -9,7 +8,6 @@ use core::arch::asm;
 ///
 /// # Safety
 /// Writing to an arbitrary port can reconfigure hardware; the caller must know what lives there.
-#[cfg_attr(not(test), allow(dead_code))]
 pub unsafe fn outb(port: u16, value: u8) {
     unsafe { asm!("out dx, al", in("dx") port, in("al") value, options(nomem, nostack, preserves_flags)) };
 }
@@ -27,7 +25,6 @@ pub unsafe fn outl(port: u16, value: u32) {
 ///
 /// # Safety
 /// Reading some ports has side effects (e.g. acknowledging a device); the caller must know what lives there.
-#[cfg_attr(not(test), allow(dead_code))]
 pub unsafe fn inb(port: u16) -> u8 {
     let value: u8;
     unsafe { asm!("in al, dx", out("al") value, in("dx") port, options(nomem, nostack, preserves_flags)) };

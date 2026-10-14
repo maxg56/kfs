@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use crate::drivers::vga::{self, Cell, HEIGHT, WIDTH};
+use crate::drivers::vga::{self, Cell, Color, ColorCode, HEIGHT, WIDTH};
 use crate::sync::SpinLock;
 
 /// Code page 437's `■`, shown for anything outside printable ASCII.
@@ -10,11 +10,14 @@ const PLACEHOLDER: u8 = 0xFE;
 
 const BLANK_LINE: [Cell; WIDTH] = [Cell::BLANK; WIDTH];
 
+/// What a panic is printed in, whatever colour the Terminal was using.
+pub const PANIC_COLOR: ColorCode = ColorCode::new(Color::Red, Color::Black);
+
 /// A Terminal's contents, cursor and colour, kept apart from the VGA buffer it may be shown on.
 pub struct Terminal {
     cells: [[Cell; WIDTH]; HEIGHT],
-    /// Colour byte given to the characters printed from now on.
-    color: u8,
+    /// Colours given to the characters printed from now on.
+    color: ColorCode,
     row: usize,
     col: usize,
     /// The last character filled a line, so the cursor already moved to the next one;
@@ -24,7 +27,7 @@ pub struct Terminal {
 
 impl Terminal {
     pub const fn new() -> Self {
-        Self { cells: [BLANK_LINE; HEIGHT], color: vga::DEFAULT_COLOR, row: 0, col: 0, wrapped: false }
+        Self { cells: [BLANK_LINE; HEIGHT], color: ColorCode::DEFAULT, row: 0, col: 0, wrapped: false }
     }
 
     /// Where the next character will be written, as (row, column).
@@ -38,8 +41,13 @@ impl Terminal {
     }
 
     #[cfg(test)]
-    pub fn color_at(&self, row: usize, col: usize) -> u8 {
+    pub fn color_at(&self, row: usize, col: usize) -> ColorCode {
         self.cells[row][col].color
+    }
+
+    /// Sets the colours of everything printed from now on.
+    pub fn set_color(&mut self, color: ColorCode) {
+        self.color = color;
     }
 
     /// Writes `s` at the cursor, wrapping at the end of a line; `\n` starts a new line.
@@ -76,11 +84,12 @@ impl Terminal {
         self.cells[self.row] = BLANK_LINE;
     }
 
-    /// Draws the whole Terminal onto the VGA buffer.
+    /// Draws the whole Terminal onto the VGA buffer and puts the hardware cursor at its cursor.
     fn show(&self) {
         for (row, line) in self.cells.iter().enumerate() {
             vga::write_at(row, 0, line);
         }
+        vga::move_cursor(self.row, self.col);
     }
 }
 
@@ -97,9 +106,17 @@ impl fmt::Write for Terminal {
 /// `_print` still prints, because [`print_panic`] force-unlocks it.
 static TERMINAL: SpinLock<Terminal> = SpinLock::new(Terminal::new());
 
-/// Shows the Active Terminal, replacing whatever the BIOS and GRUB left on the VGA buffer.
+/// Sets up the VGA buffer and shows the Active Terminal on it, replacing whatever
+/// the BIOS and GRUB left there.
 pub fn init() {
+    vga::init();
     TERMINAL.lock().show();
+}
+
+/// Sets the colours of everything printed on the Active Terminal from now on.
+#[cfg_attr(not(test), allow(dead_code))] // until the Shell or kmain picks colours
+pub fn set_color(color: ColorCode) {
+    TERMINAL.lock().set_color(color);
 }
 
 /// Backs [`kprint!`]: writes to the Active Terminal, then shows it on the VGA buffer.
@@ -122,7 +139,7 @@ pub unsafe fn print_panic(args: fmt::Arguments) {
     // SAFETY: by the caller's contract, the holder never touches the Terminal again.
     unsafe { TERMINAL.force_unlock() };
     let mut terminal = TERMINAL.lock();
-    let color = core::mem::replace(&mut terminal.color, vga::RED);
+    let color = core::mem::replace(&mut terminal.color, PANIC_COLOR);
     if terminal.cursor().1 != 0 {
         terminal.print("\n");
     }
@@ -161,6 +178,42 @@ pub fn with_lock_held(f: fn()) {
 }
 
 #[test_case]
+fn the_colour_persists_across_prints_and_lines() {
+    let yellow_on_blue = ColorCode::new(Color::Yellow, Color::Blue);
+    let mut terminal = Terminal::new();
+    terminal.set_color(yellow_on_blue);
+    terminal.print("a\n");
+    terminal.print("b");
+    assert_eq!(terminal.color_at(0, 0), yellow_on_blue);
+    assert_eq!(terminal.color_at(1, 0), yellow_on_blue);
+}
+
+#[test_case]
+fn set_color_applies_to_what_the_active_terminal_prints_next() {
+    let white_on_red = ColorCode::new(Color::White, Color::Red);
+    kprintln!();
+    set_color(white_on_red);
+    kprintln!("hot");
+    set_color(ColorCode::DEFAULT);
+    kprintln!("cold");
+    let (row, _) = TERMINAL.lock().cursor();
+    let hot = vga::read_at((row + HEIGHT - 2) % HEIGHT, 0);
+    let cold = vga::read_at((row + HEIGHT - 1) % HEIGHT, 0);
+    assert_eq!(hot, Cell { byte: b'h', color: white_on_red });
+    assert_eq!(cold, Cell { byte: b'c', color: ColorCode::DEFAULT });
+}
+
+#[test_case]
+fn the_hardware_cursor_follows_every_print() {
+    kprintln!();
+    let (row, _) = TERMINAL.lock().cursor();
+    kprint!("abc");
+    assert_eq!(vga::hardware_cursor(), (row, 3));
+    kprintln!();
+    assert_eq!(vga::hardware_cursor(), ((row + 1) % HEIGHT, 0));
+}
+
+#[test_case]
 fn kprintln_formats_onto_the_vga_buffer() {
     kprintln!(); // start on a fresh line, whatever earlier output left
     kprintln!("{} {:x}", 42, 255);
@@ -172,7 +225,7 @@ fn kprintln_formats_onto_the_vga_buffer() {
 fn init_replaces_what_was_on_the_vga_buffer() {
     kprintln!();
     let (row, _) = TERMINAL.lock().cursor(); // a line `new_line` just blanked
-    vga::write_at(row, 0, &[Cell { byte: b'G', color: vga::RED }]);
+    vga::write_at(row, 0, &[Cell { byte: b'G', color: ColorCode::new(Color::Black, Color::White) }]);
     init();
     assert_eq!(vga::read_at(row, 0), Cell::BLANK);
 }
@@ -223,10 +276,11 @@ fn a_full_line_then_newline_leaves_no_blank_line() {
 fn printed_characters_take_the_current_colour() {
     let mut terminal = Terminal::new();
     terminal.print("a");
-    terminal.color = vga::RED;
+    let green = ColorCode::new(Color::Green, Color::Black);
+    terminal.set_color(green);
     terminal.print("b");
-    assert_eq!(terminal.color_at(0, 0), vga::DEFAULT_COLOR);
-    assert_eq!(terminal.color_at(0, 1), vga::RED);
+    assert_eq!(terminal.color_at(0, 0), ColorCode::DEFAULT);
+    assert_eq!(terminal.color_at(0, 1), green);
 }
 
 #[test_case]
