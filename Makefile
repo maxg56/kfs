@@ -23,6 +23,7 @@ GRUB_DIR      ?= /usr/lib/grub/i386-pc
 GRUB_SLIM     := --fonts= --locales= --themes= --compress=xz
 OBJCOPY       ?= objcopy
 GRUB_LOG      := $(BUILD_DIR)/grub-mkrescue.log
+ISO_MAX_BYTES := 10000000
 QEMU          := qemu-system-i386 -cdrom $(NAME)
 
 # Never leave a half-written ISO behind that looks up to date.
@@ -38,6 +39,9 @@ $(NAME): $(KERNEL) boot/grub.cfg $(PROFILE_STAMP)
 	@# xorriso is chatty on stderr; keep its output in a log, show it only on failure.
 	@$(GRUB_MKRESCUE) -d $(GRUB_DIR) $(GRUB_SLIM) -o $@ $(ISO_DIR) > $(GRUB_LOG) 2>&1 \
 		|| { cat $(GRUB_LOG); exit 1; }
+	@# Subject limit, see docs/adr/0003-subject-limits.md.
+	@test $$(stat -c%s $@) -le $(ISO_MAX_BYTES) \
+		|| { echo "$@ is over $(ISO_MAX_BYTES) bytes"; exit 1; }
 
 # Always ask cargo; it only relinks (and so only bumps the mtime) when Rust,
 # boot.asm or linker.ld changed (see kernel/build.rs).
