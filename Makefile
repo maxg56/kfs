@@ -1,34 +1,50 @@
-NAME        := kfs.iso
+NAME          := kfs.iso
 
-TARGET      := i686-kfs
-PROFILE     ?= debug
-BUILD_DIR   := build
-CARGO_DIR   := $(BUILD_DIR)/cargo
-ISO_DIR     := $(BUILD_DIR)/iso
-KERNEL      := $(CARGO_DIR)/$(TARGET)/$(PROFILE)/kernel
+PROFILE       ?= debug
+ifeq ($(filter $(PROFILE),debug release),)
+$(error PROFILE must be 'debug' or 'release', got '$(PROFILE)')
+endif
+BUILD_DIR     := build
+CARGO_DIR     := $(BUILD_DIR)/cargo
+ISO_DIR       := $(BUILD_DIR)/iso
+KERNEL        := $(CARGO_DIR)/i686-kfs/$(PROFILE)/kernel
+PROFILE_STAMP := $(BUILD_DIR)/profile
 
-CARGO_FLAGS := --manifest-path kernel/Cargo.toml \
-               --target $(CURDIR)/$(TARGET).json \
-               --target-dir $(CARGO_DIR)
+# The target comes from .cargo/config.toml.
+CARGO_FLAGS   := --manifest-path kernel/Cargo.toml --target-dir $(CARGO_DIR)
 ifeq ($(PROFILE),release)
-CARGO_FLAGS += --release
+CARGO_FLAGS   += --release
 endif
 
 # BIOS-only GRUB image keeps the ISO small (subject limit: 10 MB).
-GRUB_DIR    := /usr/lib/grub/i386-pc
-QEMU        := qemu-system-i386 -cdrom $(NAME)
+# Override for distros that ship grub2-* tools or modules elsewhere.
+GRUB_MKRESCUE ?= grub-mkrescue
+GRUB_DIR      ?= /usr/lib/grub/i386-pc
+GRUB_SLIM     := --fonts= --locales= --themes= --compress=xz
+OBJCOPY       ?= objcopy
+QEMU          := qemu-system-i386 -cdrom $(NAME)
+
+# Never leave a half-written ISO behind that looks up to date.
+.DELETE_ON_ERROR:
 
 all: $(NAME)
 
-$(NAME): kernel boot/grub.cfg
+# The ISO gets a copy without debug info; gdb uses the full $(KERNEL).
+$(NAME): $(KERNEL) boot/grub.cfg $(PROFILE_STAMP)
 	mkdir -p $(ISO_DIR)/boot/grub
-	cp $(KERNEL) $(ISO_DIR)/boot/kernel.bin
+	$(OBJCOPY) --strip-debug $(KERNEL) $(ISO_DIR)/boot/kernel.bin
 	cp boot/grub.cfg $(ISO_DIR)/boot/grub/grub.cfg
-	grub-mkrescue -d $(GRUB_DIR) -o $@ $(ISO_DIR)
+	$(GRUB_MKRESCUE) -d $(GRUB_DIR) $(GRUB_SLIM) -o $@ $(ISO_DIR)
 
-# Cargo tracks Rust, boot.asm and linker.ld changes itself (see kernel/build.rs).
-kernel:
+# Always ask cargo; it only relinks (and so only bumps the mtime) when Rust,
+# boot.asm or linker.ld changed (see kernel/build.rs).
+$(KERNEL): FORCE
 	cargo build $(CARGO_FLAGS)
+
+# Rewritten only when PROFILE changes, so switching profiles rebuilds the ISO.
+$(PROFILE_STAMP): FORCE
+	@mkdir -p $(BUILD_DIR)
+	@echo $(PROFILE) | cmp -s - $@ || echo $(PROFILE) > $@
 
 run: $(NAME)
 	$(QEMU)
@@ -43,6 +59,11 @@ clean:
 fclean: clean
 	rm -f $(NAME)
 
-re: fclean all
+# Sequential, so `make -j re` can't build while fclean deletes.
+re:
+	$(MAKE) fclean
+	$(MAKE) all
 
-.PHONY: all kernel run debug clean fclean re
+FORCE:
+
+.PHONY: all run debug clean fclean re FORCE

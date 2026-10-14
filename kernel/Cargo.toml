@@ -4,9 +4,4 @@ version = "0.1.0"
 edition = "2024"
 
 # No dependencies: see docs/adr/0002-no-external-crates.md
-
-[profile.dev]
-panic = "abort"
-
-[profile.release]
-panic = "abort"
+# panic=abort comes from the target spec (i686-kfs.json).

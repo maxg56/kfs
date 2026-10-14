@@ -20,6 +20,7 @@ fn main() {
 
     println!("cargo:rustc-link-arg={}", boot_obj.display());
     println!("cargo:rustc-link-arg=-T{}", linker_script.display());
-    println!("cargo:rerun-if-changed={}", boot_src.display());
+    // The whole directory, so files boot.asm `%include`s are tracked too.
+    println!("cargo:rerun-if-changed={}", root.join("boot").display());
     println!("cargo:rerun-if-changed={}", linker_script.display());
 }
