@@ -56,6 +56,10 @@ run: $(NAME)
 debug: $(NAME)
 	$(QEMU) -s -S
 
+# Boots a test build in QEMU; results arrive over serial (see kernel/src/testing.rs).
+test:
+	@cargo test --quiet $(CARGO_FLAGS)
+
 clean:
 	@rm -rf $(BUILD_DIR)
 
@@ -69,4 +73,4 @@ re:
 
 FORCE:
 
-.PHONY: all run debug clean fclean re FORCE
+.PHONY: all run debug test clean fclean re FORCE

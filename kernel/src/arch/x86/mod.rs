@@ -1,5 +1,7 @@
 //! The only module allowed to contain inline assembly.
 
+pub mod port;
+
 use core::arch::asm;
 
 /// Disables interrupts and halts the CPU for good.

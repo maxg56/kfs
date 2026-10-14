@@ -2,6 +2,10 @@
 # Default target, so a plain `cargo build` or rust-analyzer never builds for the host.
 target = "i686-kfs.json"
 
+[target.'cfg(target_os = "none")']
+# `cargo test` boots each test build in QEMU (see tools/qemu-runner.sh).
+runner = "tools/qemu-runner.sh"
+
 # core's SIMD intrinsics request `sse`, which our soft-float target disables;
 # the Kernel never calls them, so the resulting report is noise.
 [future-incompat-report]
