@@ -6,6 +6,8 @@
 
 mod arch;
 mod drivers;
+mod sync;
+mod terminal;
 #[cfg(test)]
 mod testing;
 
@@ -20,10 +22,10 @@ const MULTIBOOT_BOOTLOADER_MAGIC: u32 = 0x2BAD_B002;
 /// nothing reads it until memory management (KFS-3).
 #[unsafe(no_mangle)]
 pub extern "C" fn kmain(magic: u32, _info: u32) -> ! {
-    drivers::vga::clear();
+    terminal::init();
     if magic != MULTIBOOT_BOOTLOADER_MAGIC {
         const MESSAGE: &str = "kfs: not booted by a Multiboot loader";
-        drivers::vga::write_at(0, 0, MESSAGE.as_bytes());
+        kprintln!("{}", MESSAGE);
         #[cfg(test)]
         testing::abort(MESSAGE);
         #[cfg(not(test))]
@@ -33,7 +35,7 @@ pub extern "C" fn kmain(magic: u32, _info: u32) -> ! {
     #[cfg(test)]
     test_main();
 
-    drivers::vga::write_at(0, 0, b"42");
+    kprintln!("42");
     arch::x86::halt_forever()
 }
 
