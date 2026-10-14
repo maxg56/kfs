@@ -27,11 +27,8 @@ Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it 
 
 ## Download the ISO
 
-CI (`.github/workflows/ci.yml`) runs `make test` and `make` on every push and pull request. Pushes to `main` and version tags also build a release-profile `kfs.iso`:
+CI (`.github/workflows/ci.yml`) runs `make test` and `make` on every push and pull request. Each finished Milestone is tagged (`kfs-1`, `kfs-2`...) and gets a release-profile `kfs.iso` on the [Releases](../../releases) page, with `kfs.iso.sha256` next to it.
 
-- Stable builds: the [Releases](../../releases) page, one release per `v*` tag.
-- Latest `main`: the rolling `latest` pre-release on the same page.
+Boot it with `qemu-system-i386 -cdrom kfs.iso`.
 
-Boot it with `qemu-system-i386 -cdrom kfs.iso`; `kfs.iso.sha256` is next to it.
-
-To cut a release: `git tag v1.0 && git push origin v1.0`. The workflow builds the ISO and publishes the release.
+To release a Milestone: `git tag kfs-1 && git push origin kfs-1`. The workflow builds the ISO and publishes the release.

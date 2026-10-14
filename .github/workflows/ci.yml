@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['kfs-*']
   pull_request:
 
 permissions:
@@ -31,8 +31,8 @@ jobs:
 
   iso:
     needs: test
-    # Only for pushes to main and version tags; PRs just run the tests above.
-    if: github.event_name == 'push'
+    # Only for milestone tags (kfs-1, kfs-2...); PRs and main just run the tests above.
+    if: startsWith(github.ref, 'refs/tags/kfs-')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -60,7 +60,6 @@ jobs:
 
   release:
     needs: iso
-    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -72,18 +71,7 @@ jobs:
         with:
           name: kfs-iso
 
-      # Tag push v*: a normal release.
-      - name: Publish release for the tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish the release
         run: |
           gh release create "$GITHUB_REF_NAME" kfs.iso kfs.iso.sha256 \
-            --title "$GITHUB_REF_NAME" --generate-notes
-
-      # Push to main: a single rolling pre-release called "latest", replaced each time.
-      - name: Update the rolling "latest" pre-release
-        if: github.ref == 'refs/heads/main'
-        run: |
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest kfs.iso kfs.iso.sha256 \
-            --target "$GITHUB_SHA" --prerelease --title "Latest (main)" \
-            --notes "Automatic build of main at $GITHUB_SHA. Not a stable release."
+            --title "${GITHUB_REF_NAME^^}" --generate-notes
