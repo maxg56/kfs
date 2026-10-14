@@ -14,7 +14,9 @@ if [[ ${kernel##*/} == kernel ]]; then
 fi
 
 limit=${KFS_TEST_TIMEOUT:-60}
-timeout "$limit" qemu-system-i386 \
+# --foreground: otherwise timeout moves QEMU to a background process group, and on
+# an interactive terminal `-serial stdio` gets it stopped (SIGTTOU/SIGTTIN) until the limit.
+timeout --foreground "$limit" qemu-system-i386 \
     -kernel "$kernel" \
     -display none \
     -serial stdio \
