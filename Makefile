@@ -39,7 +39,7 @@ $(NAME): $(KERNEL) boot/grub.cfg $(PROFILE_STAMP)
 # Always ask cargo; it only relinks (and so only bumps the mtime) when Rust,
 # boot.asm or linker.ld changed (see kernel/build.rs).
 $(KERNEL): FORCE
-	cargo build $(CARGO_FLAGS)
+	@cargo build --quiet $(CARGO_FLAGS)
 
 # Rewritten only when PROFILE changes, so switching profiles rebuilds the ISO.
 $(PROFILE_STAMP): FORCE
