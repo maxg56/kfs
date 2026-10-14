@@ -2,6 +2,7 @@
 
 use core::fmt;
 
+use crate::drivers::keyboard::Key;
 use crate::drivers::vga::{self, Cell, Color, ColorCode, HEIGHT, WIDTH};
 use crate::sync::SpinLock;
 
@@ -23,11 +24,13 @@ pub struct Terminal {
     /// The last character filled a line, so the cursor already moved to the next one;
     /// a `\n` right after it must not move it again.
     wrapped: bool,
+    /// Per line: it continues the previous one because that filled all columns (not because of `\n`).
+    continued: [bool; HEIGHT],
 }
 
 impl Terminal {
     pub const fn new() -> Self {
-        Self { cells: [BLANK_LINE; HEIGHT], color: ColorCode::DEFAULT, row: 0, col: 0, wrapped: false }
+        Self { cells: [BLANK_LINE; HEIGHT], color: ColorCode::DEFAULT, row: 0, col: 0, wrapped: false, continued: [false; HEIGHT] }
     }
 
     /// Where the next character will be written, as (row, column).
@@ -64,24 +67,52 @@ impl Terminal {
         let wrapped = core::mem::replace(&mut self.wrapped, false);
         if byte == b'\n' {
             if !wrapped {
-                self.new_line();
+                self.new_line(false);
             }
             return;
         }
         self.cells[self.row][self.col] = Cell { byte, color: self.color };
         self.col += 1;
         if self.col == WIDTH {
-            self.new_line();
+            self.new_line(true);
             self.wrapped = true;
         }
     }
 
     /// Moves to the start of the next line, blanking it. Past the last line this
     /// starts over at the top, until scrolling (#6) replaces it.
-    fn new_line(&mut self) {
+    fn new_line(&mut self, continued: bool) {
         self.row = (self.row + 1) % HEIGHT;
         self.col = 0;
+        self.continued[self.row] = continued;
         self.cells[self.row] = BLANK_LINE;
+    }
+
+    /// Erases the character before the cursor. It may cross an automatic wrap back onto
+    /// the full line above, never a line ended by `\n`; there it does nothing.
+    pub fn backspace(&mut self) {
+        if self.col == 0 {
+            if !self.continued[self.row] {
+                return;
+            }
+            self.continued[self.row] = false;
+            self.row = (self.row + HEIGHT - 1) % HEIGHT;
+            self.col = WIDTH;
+        }
+        self.wrapped = false;
+        self.col -= 1;
+        self.cells[self.row][self.col] = Cell::BLANK;
+    }
+
+    /// Reacts to a key as typing would: characters and Enter print, Backspace erases.
+    /// Other keys do nothing yet.
+    pub fn echo(&mut self, key: Key) {
+        match key {
+            Key::Char(c) => self.write_byte(if c.is_ascii() { c as u8 } else { PLACEHOLDER }),
+            Key::Enter => self.write_byte(b'\n'),
+            Key::Backspace => self.backspace(),
+            Key::PageUp | Key::PageDown | Key::Function(_) => {}
+        }
     }
 
     /// Draws the whole Terminal onto the VGA buffer and puts the hardware cursor at its cursor.
@@ -117,6 +148,13 @@ pub fn init() {
 #[cfg_attr(not(test), allow(dead_code))] // until the Shell or kmain picks colours
 pub fn set_color(color: ColorCode) {
     TERMINAL.lock().set_color(color);
+}
+
+/// Echoes a key press onto the Active Terminal, then shows it on the VGA buffer.
+pub fn echo(key: Key) {
+    let mut terminal = TERMINAL.lock();
+    terminal.echo(key);
+    terminal.show();
 }
 
 /// Backs [`kprint!`]: writes to the Active Terminal, then shows it on the VGA buffer.
@@ -290,4 +328,76 @@ fn non_ascii_characters_show_as_one_placeholder() {
     assert_eq!(terminal.char_at(0, 0), PLACEHOLDER);
     assert_eq!(terminal.char_at(0, 1), b'!');
     assert_eq!(terminal.cursor(), (0, 2));
+}
+
+#[test_case]
+fn backspace_erases_the_previous_character() {
+    let mut terminal = Terminal::new();
+    terminal.print("abc");
+    terminal.backspace();
+    assert_eq!(terminal.char_at(0, 2), b' ');
+    assert_eq!(terminal.cursor(), (0, 2));
+    terminal.print("d");
+    assert_eq!(terminal.char_at(0, 2), b'd');
+}
+
+#[test_case]
+fn backspace_at_the_start_of_a_line_ended_by_enter_does_nothing() {
+    let mut terminal = Terminal::new();
+    terminal.print("ab\n");
+    terminal.backspace();
+    assert_eq!(terminal.cursor(), (1, 0));
+    assert_eq!(terminal.char_at(0, 1), b'b');
+    let mut terminal = Terminal::new();
+    terminal.backspace();
+    assert_eq!(terminal.cursor(), (0, 0));
+}
+
+#[test_case]
+fn backspace_crosses_an_automatic_wrap_and_erases_the_80th_character() {
+    let mut terminal = Terminal::new();
+    for _ in 0..8 {
+        terminal.print("0123456789");
+    }
+    assert_eq!(terminal.cursor(), (1, 0));
+    terminal.backspace();
+    assert_eq!(terminal.cursor(), (0, 79));
+    assert_eq!(terminal.char_at(0, 79), b' ');
+    assert_eq!(terminal.char_at(0, 78), b'8');
+    // The line is open again: a newline now ends it normally.
+    terminal.print("\n");
+    assert_eq!(terminal.cursor(), (1, 0));
+    terminal.backspace();
+    assert_eq!(terminal.cursor(), (1, 0));
+}
+
+#[test_case]
+fn typing_over_a_backspaced_wrap_wraps_again() {
+    let mut terminal = Terminal::new();
+    for _ in 0..8 {
+        terminal.print("0123456789");
+    }
+    terminal.backspace();
+    terminal.print("z");
+    assert_eq!(terminal.char_at(0, 79), b'z');
+    assert_eq!(terminal.cursor(), (1, 0));
+    terminal.backspace();
+    assert_eq!(terminal.cursor(), (0, 79));
+}
+
+#[test_case]
+fn echo_prints_characters_and_handles_enter_and_backspace() {
+    let mut terminal = Terminal::new();
+    terminal.echo(Key::Char('H'));
+    terminal.echo(Key::Char('i'));
+    terminal.echo(Key::Char('!'));
+    terminal.echo(Key::Backspace);
+    terminal.echo(Key::Enter);
+    terminal.echo(Key::Char('x'));
+    terminal.echo(Key::PageUp);
+    terminal.echo(Key::Function(2));
+    assert_eq!(terminal.char_at(0, 0), b'H');
+    assert_eq!(terminal.char_at(0, 2), b' ');
+    assert_eq!(terminal.char_at(1, 0), b'x');
+    assert_eq!(terminal.cursor(), (1, 1));
 }

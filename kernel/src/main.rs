@@ -33,11 +33,17 @@ pub extern "C" fn kmain(magic: u32, _info: u32) -> ! {
         arch::x86::halt_forever();
     }
 
+    // The test harness never returns, so test builds don't reach the loop below.
     #[cfg(test)]
     test_main();
 
     kprintln!("42");
-    arch::x86::halt_forever()
+    // Until interrupts exist (KFS-4), poll the keyboard and echo what is typed.
+    loop {
+        if let Some(key) = drivers::keyboard::next_key() {
+            terminal::echo(key);
+        }
+    }
 }
 
 #[cfg(not(test))]
