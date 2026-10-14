@@ -60,6 +60,10 @@ debug: $(NAME)
 test:
 	@cargo test --quiet $(CARGO_FLAGS)
 
+# Types the manual-test steps into QEMU and saves a screenshot per step (see tools/checklist.py).
+checklist: $(NAME)
+	@python3 tools/checklist.py $(NAME) $(BUILD_DIR)/checklist
+
 clean:
 	@rm -rf $(BUILD_DIR)
 
@@ -73,4 +77,4 @@ re:
 
 FORCE:
 
-.PHONY: all run debug test clean fclean re FORCE
+.PHONY: all run debug test checklist clean fclean re FORCE
