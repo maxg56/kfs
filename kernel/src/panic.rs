@@ -52,9 +52,15 @@ mod tests {
         let location = file!().as_bytes();
         assert!(text.starts_with(prefix), "no panic on the last line");
         assert!(text[prefix.len()..].starts_with(location), "wrong location");
-        assert!(text.windows(message.len()).any(|w| w == message), "message missing");
+        assert!(
+            text.windows(message.len()).any(|w| w == message),
+            "message missing"
+        );
         let red = terminal::PANIC_COLOR;
-        assert!(line.iter().all(|cell| cell.color == red || cell.byte == b' '));
+        assert!(
+            line.iter()
+                .all(|cell| cell.color == red || cell.byte == b' ')
+        );
         assert_eq!(line[0].color, red);
     }
 

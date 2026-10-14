@@ -19,7 +19,10 @@ unsafe impl<T: Send> Sync for SpinLock<T> {}
 impl<T> SpinLock<T> {
     /// An unlocked lock around `value`.
     pub const fn new(value: T) -> Self {
-        Self { locked: AtomicBool::new(false), value: UnsafeCell::new(value) }
+        Self {
+            locked: AtomicBool::new(false),
+            value: UnsafeCell::new(value),
+        }
     }
 
     /// Waits until the lock is free, then holds it until the guard is dropped.
@@ -35,7 +38,10 @@ impl<T> SpinLock<T> {
                 core::hint::spin_loop();
             }
         }
-        SpinLockGuard { lock: self, _not_auto: PhantomData }
+        SpinLockGuard {
+            lock: self,
+            _not_auto: PhantomData,
+        }
     }
 
     /// Releases the lock whoever holds it, for a holder that will never run again.

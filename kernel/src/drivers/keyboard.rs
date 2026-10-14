@@ -72,7 +72,12 @@ pub struct Decoder {
 
 impl Decoder {
     pub const fn new(layout: &'static Layout) -> Self {
-        Self { layout, left_shift: false, right_shift: false, extended: false }
+        Self {
+            layout,
+            left_shift: false,
+            right_shift: false,
+            extended: false,
+        }
     }
 
     /// Consumes one scancode byte; returns the key it completes, if it is a press of one we know.
@@ -99,7 +104,12 @@ impl Decoder {
             ENTER => return Some(Key::Enter),
             BACKSPACE => return Some(Key::Backspace),
             F1..=F4 => return Some(Key::Function(code - F1 + 1)),
-            _ => return self.layout.translate(code, self.left_shift || self.right_shift).map(Key::Char),
+            _ => {
+                return self
+                    .layout
+                    .translate(code, self.left_shift || self.right_shift)
+                    .map(Key::Char);
+            }
         }
         None
     }
@@ -136,7 +146,15 @@ fn feed_all(scancodes: &[u8]) -> [Option<Key>; 8] {
 #[test_case]
 fn letters_and_digits_translate_without_shift() {
     let keys = feed_all(&[0x1E, 0x02, 0x39, 0x35]);
-    assert_eq!(keys[..4], [Some(Key::Char('a')), Some(Key::Char('1')), Some(Key::Char(' ')), Some(Key::Char('/'))]);
+    assert_eq!(
+        keys[..4],
+        [
+            Some(Key::Char('a')),
+            Some(Key::Char('1')),
+            Some(Key::Char(' ')),
+            Some(Key::Char('/'))
+        ]
+    );
 }
 
 #[test_case]
@@ -171,13 +189,19 @@ fn releases_and_unknown_scancodes_produce_nothing() {
 #[test_case]
 fn enter_and_backspace_translate_on_press_only() {
     let keys = feed_all(&[0x1C, 0x9C, 0x0E, 0x8E]);
-    assert_eq!(keys[..4], [Some(Key::Enter), None, Some(Key::Backspace), None]);
+    assert_eq!(
+        keys[..4],
+        [Some(Key::Enter), None, Some(Key::Backspace), None]
+    );
 }
 
 #[test_case]
 fn page_keys_need_the_extended_prefix() {
     let keys = feed_all(&[0xE0, 0x49, 0xE0, 0x51, 0xE0, 0xC9, 0x49]);
-    assert_eq!(keys[..4], [None, Some(Key::PageUp), None, Some(Key::PageDown)]);
+    assert_eq!(
+        keys[..4],
+        [None, Some(Key::PageUp), None, Some(Key::PageDown)]
+    );
     assert_eq!(keys[5], None);
     assert_eq!(keys[6], None); // keypad 9, not PgUp, and no layout entry
 }
@@ -187,7 +211,13 @@ fn function_keys_f1_to_f4() {
     let keys = feed_all(&[0x3B, 0x3C, 0x3D, 0x3E, 0x3F]);
     assert_eq!(
         keys[..5],
-        [Some(Key::Function(1)), Some(Key::Function(2)), Some(Key::Function(3)), Some(Key::Function(4)), None]
+        [
+            Some(Key::Function(1)),
+            Some(Key::Function(2)),
+            Some(Key::Function(3)),
+            Some(Key::Function(4)),
+            None
+        ]
     );
 }
 

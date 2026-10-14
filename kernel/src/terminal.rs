@@ -93,7 +93,11 @@ impl Terminal {
     /// lines kept (`view` lines further back if scrolled), or all of them from the top
     /// while there are fewer.
     fn line_index(&self, row: usize) -> usize {
-        let top = if self.kept() > HEIGHT { self.newest + CAPACITY - (HEIGHT - 1) - self.view } else { self.oldest };
+        let top = if self.kept() > HEIGHT {
+            self.newest + CAPACITY - (HEIGHT - 1) - self.view
+        } else {
+            self.oldest
+        };
         (top + row) % CAPACITY
     }
 
@@ -147,7 +151,10 @@ impl Terminal {
             }
             return;
         }
-        self.lines[self.newest][self.col] = Cell { byte, color: self.color };
+        self.lines[self.newest][self.col] = Cell {
+            byte,
+            color: self.color,
+        };
         self.col += 1;
         if self.col == WIDTH {
             self.new_line(true);
@@ -164,7 +171,10 @@ impl Terminal {
             self.oldest = (self.oldest + 1) % CAPACITY;
         }
         self.col = 0;
-        self.lines[self.newest] = [Cell { byte: b' ', color: self.color }; WIDTH];
+        self.lines[self.newest] = [Cell {
+            byte: b' ',
+            color: self.color,
+        }; WIDTH];
         self.continued[self.newest] = continued;
         if self.view > 0 {
             // Keep the same lines in view; old ones may have dropped out of the ring.
@@ -186,7 +196,10 @@ impl Terminal {
         }
         self.wrapped = false;
         self.col -= 1;
-        self.lines[self.newest][self.col] = Cell { byte: b' ', color: self.color };
+        self.lines[self.newest][self.col] = Cell {
+            byte: b' ',
+            color: self.color,
+        };
     }
 
     /// Reacts to a key as typing would: characters and Enter print, Backspace erases,
@@ -217,7 +230,11 @@ impl Terminal {
     fn show(&self) {
         let kept = self.kept().min(HEIGHT);
         for row in 0..HEIGHT {
-            let line = if row < kept { &self.lines[self.line_index(row)] } else { &BLANK_LINE };
+            let line = if row < kept {
+                &self.lines[self.line_index(row)]
+            } else {
+                &BLANK_LINE
+            };
             vga::write_at(row, 0, line);
         }
         let (row, col) = self.cursor();
@@ -245,7 +262,10 @@ struct Terminals {
 
 impl Terminals {
     const fn new() -> Self {
-        Self { all: [const { Terminal::new() }; COUNT], active: 0 }
+        Self {
+            all: [const { Terminal::new() }; COUNT],
+            active: 0,
+        }
     }
 
     fn active(&mut self) -> &mut Terminal {
@@ -386,8 +406,20 @@ fn set_color_applies_to_what_the_active_terminal_prints_next() {
     let (row, _) = TERMINALS.lock().active().cursor();
     let hot = vga::read_at(row - 2, 0);
     let cold = vga::read_at(row - 1, 0);
-    assert_eq!(hot, Cell { byte: b'h', color: white_on_red });
-    assert_eq!(cold, Cell { byte: b'c', color: ColorCode::DEFAULT });
+    assert_eq!(
+        hot,
+        Cell {
+            byte: b'h',
+            color: white_on_red
+        }
+    );
+    assert_eq!(
+        cold,
+        Cell {
+            byte: b'c',
+            color: ColorCode::DEFAULT
+        }
+    );
 }
 
 #[test_case]
@@ -412,7 +444,14 @@ fn kprintln_formats_onto_the_vga_buffer() {
 fn init_replaces_what_was_on_the_vga_buffer() {
     kprintln!();
     let (row, _) = TERMINALS.lock().active().cursor(); // a line `new_line` just blanked
-    vga::write_at(row, 0, &[Cell { byte: b'G', color: ColorCode::new(Color::Black, Color::White) }]);
+    vga::write_at(
+        row,
+        0,
+        &[Cell {
+            byte: b'G',
+            color: ColorCode::new(Color::Black, Color::White),
+        }],
+    );
     init();
     assert_eq!(vga::read_at(row, 0), Cell::BLANK);
 }
@@ -733,7 +772,13 @@ fn each_terminal_keeps_its_own_colour() {
     echo(Key::Function(4));
     kprintln!("y");
     let (row, _) = TERMINALS.lock().active().cursor();
-    assert_eq!(vga::read_at(row - 1, 0), Cell { byte: b'y', color: white_on_red });
+    assert_eq!(
+        vga::read_at(row - 1, 0),
+        Cell {
+            byte: b'y',
+            color: white_on_red
+        }
+    );
     echo(Key::Function(1));
     set_color(ColorCode::DEFAULT);
 }

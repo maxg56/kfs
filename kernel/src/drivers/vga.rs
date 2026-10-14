@@ -72,7 +72,10 @@ pub struct Cell {
 }
 
 impl Cell {
-    pub const BLANK: Self = Self { byte: b' ', color: ColorCode::DEFAULT };
+    pub const BLANK: Self = Self {
+        byte: b' ',
+        color: ColorCode::DEFAULT,
+    };
 
     /// The cell's layout in VGA memory: colour in the high byte, character in the low one.
     const fn encode(self) -> u16 {
@@ -81,7 +84,10 @@ impl Cell {
 
     #[cfg(test)]
     const fn decode(raw: u16) -> Self {
-        Self { byte: raw as u8, color: ColorCode((raw >> 8) as u8) }
+        Self {
+            byte: raw as u8,
+            color: ColorCode((raw >> 8) as u8),
+        }
     }
 }
 
@@ -151,7 +157,11 @@ pub fn write_at(row: usize, col: usize, cells: &[Cell]) {
     assert!(row < HEIGHT && col < WIDTH);
     for (i, &cell) in cells.iter().take(WIDTH - col).enumerate() {
         // SAFETY: the index is within the 80×25 buffer, which is always mapped in text mode.
-        unsafe { BUFFER.add(row * WIDTH + col + i).write_volatile(cell.encode()) };
+        unsafe {
+            BUFFER
+                .add(row * WIDTH + col + i)
+                .write_volatile(cell.encode())
+        };
     }
 }
 
@@ -169,7 +179,11 @@ pub fn move_cursor(row: usize, col: usize) {
 /// Shows or hides the hardware cursor, wherever it is.
 pub fn set_cursor_visible(visible: bool) {
     let start = crtc_read(CURSOR_START);
-    let start = if visible { start & !CURSOR_DISABLE } else { start | CURSOR_DISABLE };
+    let start = if visible {
+        start & !CURSOR_DISABLE
+    } else {
+        start | CURSOR_DISABLE
+    };
     // SAFETY: only the cursor disable bit changes; the other bits are kept.
     unsafe { crtc_write(CURSOR_START, start) };
 }
@@ -196,7 +210,10 @@ fn a_color_code_packs_background_high_and_foreground_low() {
 
 #[test_case]
 fn a_cell_round_trips_through_its_vga_encoding() {
-    let cell = Cell { byte: b'A', color: ColorCode::new(Color::Red, Color::LightCyan) };
+    let cell = Cell {
+        byte: b'A',
+        color: ColorCode::new(Color::Red, Color::LightCyan),
+    };
     assert_eq!(cell.encode(), 0xB441);
     assert_eq!(Cell::decode(cell.encode()), cell);
 }

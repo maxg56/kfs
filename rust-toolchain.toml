@@ -1,5 +1,5 @@
 [toolchain]
 # Pinned so a nightly update can't break the build before a defense.
 channel = "nightly-2026-09-30"
-components = ["rust-src"]
+components = ["rust-src", "rustfmt", "clippy"]
 profile = "minimal"
