@@ -21,4 +21,4 @@ sudo pacman -S --needed rustup nasm grub xorriso mtools qemu-system-x86 gdb
 
 `PROFILE=release make` builds an optimised Kernel. On distros with `grub2-*` tools, override `GRUB_MKRESCUE` and `GRUB_DIR` (e.g. `GRUB_MKRESCUE=grub2-mkrescue GRUB_DIR=/usr/lib/grub/i386-pc make`).
 
-The build prints a future-incompatibility warning for `core` about the `sse` feature: it comes from SIMD intrinsics in `core` on our soft-float target, never used by the Kernel, and is harmless.
+Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it only flagged SIMD intrinsics in `core` requesting `sse` on our soft-float target, which the Kernel never uses. Re-enable it there when bumping the nightly.
