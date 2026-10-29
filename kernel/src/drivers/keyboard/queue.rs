@@ -16,7 +16,7 @@ const _: () = assert!(QUEUE_SIZE.is_power_of_two());
 /// `head` and `tail` count pops and pushes since creation (wrapping); a slot is
 /// `count % QUEUE_SIZE`. Only the producer writes `tail` and only the consumer `head`.
 /// It isn't `Sync` (its slots are `UnsafeCell`s): sharing one between contexts is
-/// [`Keyboard`]'s job, which states who produces and who consumes.
+/// [`Keyboard`](super::Keyboard)'s job, which states who produces and who consumes.
 pub struct KeyQueue {
     slots: [UnsafeCell<Key>; QUEUE_SIZE],
     head: AtomicUsize,
