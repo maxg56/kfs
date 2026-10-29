@@ -39,11 +39,13 @@ boot/grub.cfg       GRUB menu: one entry, no timeout
 linker.ld           Linker script
 i686-kfs.json       Custom target spec (soft-float, panic=abort, no red zone, frame pointers: ADR 0005)
 kernel/             The Kernel crate (no dependencies)
-  build.rs          Assembles boot.asm with nasm and links it with linker.ld
+  build.rs          Assembles boot.asm with nasm and links it with lin
   src/              See below; the drivers are split by part:
+    terminal/     The Terminals: mod.rs (API), lines.rs, scrollback.rs, terminals.rs, writer.rs
     arch/x86/       Inline assembly and port I/O: cpu.rs, reset.rs, stack.rs, port.rs, gdt/
     drivers/keyboard/ mod.rs (Key, poll, next_key), decoder.rs, layout.rs, queue.rs
     drivers/vga/    mod.rs (buffer, init), color.rs, cursor.rs, attribute.rs
+
 tools/qemu-runner.sh  Cargo runner: boots Kernel ELFs under QEMU, maps exit codes
 tools/checklist.py    Driver for make checklist
 docs/adr/           Architecture decision records
