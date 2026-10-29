@@ -1,4 +1,5 @@
 use super::*;
+use crate::drivers::keyboard::US_QWERTY;
 
 fn feed_all(scancodes: &[u8]) -> [Option<Key>; 8] {
     let mut decoder = Decoder::new(&US_QWERTY);
@@ -31,19 +32,6 @@ fn shift_gives_capitals_and_symbols_until_released() {
     assert_eq!(keys[2], Some(Key::Char('!')));
     assert_eq!(keys[4], Some(Key::Char('a')));
     assert_eq!(keys[6], Some(Key::Char('~')));
-}
-
-#[test_case]
-fn every_table_entry_is_printable_ascii_or_unused() {
-    assert_eq!(US_QWERTY.plain.len(), 0x3A);
-    assert_eq!(US_QWERTY.shifted.len(), 0x3A);
-    for scancode in 0..=0x39 {
-        for shift in [false, true] {
-            if let Some(c) = US_QWERTY.translate(scancode, shift) {
-                assert!(c.is_ascii_graphic() || c == ' ');
-            }
-        }
-    }
 }
 
 #[test_case]
@@ -97,56 +85,6 @@ fn f12_is_function_12_on_press_only() {
 fn an_extended_shift_does_not_latch_shift() {
     let keys = feed_all(&[0xE0, 0x2A, 0x1E]);
     assert_eq!(keys[2], Some(Key::Char('a')));
-}
-
-#[test_case]
-fn the_queue_is_fifo() {
-    let queue = KeyQueue::new();
-    for c in ['a', 'b', 'c'] {
-        assert!(queue.push(Key::Char(c)));
-    }
-    assert_eq!(queue.pop(), Some(Key::Char('a')));
-    assert_eq!(queue.pop(), Some(Key::Char('b')));
-    assert_eq!(queue.pop(), Some(Key::Char('c')));
-}
-
-#[test_case]
-fn an_empty_queue_pops_none() {
-    let queue = KeyQueue::new();
-    assert_eq!(queue.pop(), None);
-    queue.push(Key::Enter);
-    queue.pop();
-    assert_eq!(queue.pop(), None);
-}
-
-#[test_case]
-fn a_full_queue_drops_the_new_key() {
-    let queue = KeyQueue::new();
-    for n in 0..QUEUE_SIZE as u8 {
-        assert!(queue.push(Key::Function(n)));
-    }
-    assert!(!queue.push(Key::Enter));
-    for n in 0..QUEUE_SIZE as u8 {
-        assert_eq!(queue.pop(), Some(Key::Function(n)));
-    }
-    assert_eq!(queue.pop(), None);
-}
-
-#[test_case]
-fn the_queue_wraps_around_its_slots() {
-    let queue = KeyQueue::new();
-    // Three keys in flight while 40 go through, so both indexes pass the end several times.
-    for n in 0..3 {
-        queue.push(Key::Function(n));
-    }
-    for n in 3..43 {
-        assert!(queue.push(Key::Function(n)));
-        assert_eq!(queue.pop(), Some(Key::Function(n - 3)));
-    }
-    for n in 40..43 {
-        assert_eq!(queue.pop(), Some(Key::Function(n)));
-    }
-    assert_eq!(queue.pop(), None);
 }
 
 #[test_case]

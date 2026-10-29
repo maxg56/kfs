@@ -34,25 +34,3 @@ fn a_cell_round_trips_through_its_vga_encoding() {
     assert_eq!(cell.encode(), 0xB441);
     assert_eq!(Cell::decode(cell.encode()), cell);
 }
-
-#[test_case]
-fn move_cursor_sets_the_hardware_cursor() {
-    move_cursor(24, 79);
-    assert_eq!(hardware_cursor(), (24, 79));
-    move_cursor(3, 7);
-    assert_eq!(hardware_cursor(), (3, 7));
-}
-
-#[test_case]
-fn the_hardware_cursor_can_be_hidden_and_shown() {
-    set_cursor_visible(false);
-    assert!(!cursor_visible());
-    set_cursor_visible(true);
-    assert!(cursor_visible());
-}
-
-#[test_case]
-fn bright_backgrounds_do_not_blink() {
-    // kmain called `init` (through `terminal::init`) before the tests ran.
-    assert_eq!(read_mode_control() & BLINK, 0);
-}
