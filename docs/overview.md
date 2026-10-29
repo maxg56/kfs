@@ -2,7 +2,7 @@
 
 kfs is an i386 **Kernel** written in Rust (`no_std`, custom target) for the 42 "Kernel From Scratch" series. GRUB loads it through Multiboot. Milestone KFS-1 is done: boot, a coloured VGA text display, `kprintln!`, a panic screen, keyboard echo, Scrollback and four Terminals.
 
-Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, GDT, Segment selector, Terminal, Active Terminal, VGA buffer, Scrollback, Milestone). Decisions are in the ADRs:
+Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, GDT, Segment selector, Terminal, Active Terminal, VGA buffer, Scrollback, Shell, Milestone). Decisions are in the ADRs:
 
 - [0001 Kernel written in Rust](adr/0001-kernel-written-in-rust.md)
 - [0002 No external crates](adr/0002-no-external-crates.md)
@@ -51,7 +51,7 @@ CONTEXT.md          Domain glossary
 
 ### Boot
 
-`boot/boot.asm` is the Boot stub. It carries the Multiboot v1 header (flag: memory info), reserves a 64 KiB stack (its bounds exported as `stack_bottom` / `stack_top`), clears the direction flag, zeroes EBP so the stack trace ends there, and calls `kmain(magic, info)` with the loader's EAX and EBX. `kernel/src/main.rs` defines `kmain`: it refuses to continue if the magic is not `0x2BADB002`, loads the Kernel's GDT, initialises the Terminals, runs the tests in a test build, and otherwise shows the boot banner and loops forever polling the keyboard and handing each key to `dispatch` (see Key dispatcher). A refusal prints the reason and halts (in a test build it aborts the run). The Multiboot info pointer is only used to keep the GDT off it.
+`boot/boot.asm` is the Boot stub. It carries the Multiboot v1 header (flag: memory info), reserves a 64 KiB stack (its bounds exported as `stack_bottom` / `stack_top`), clears the direction flag, zeroes EBP so the stack trace ends there, and calls `kmain(magic, info)` with the loader's EAX and EBX. `kernel/src/main.rs` defines `kmain`: it refuses to continue if the magic is not `0x2BADB002`, loads the Kernel's GDT, initialises the Terminals, runs the tests in a test build, and otherwise shows the boot banner and the first Shell prompt, and loops forever polling the keyboard and handing each key to `dispatch` (see Key dispatcher). A refusal prints the reason and halts (in a test build it aborts the run). The Multiboot info pointer is only used to keep the GDT off it.
 
 ### GDT
 
@@ -60,7 +60,7 @@ CONTEXT.md          Domain glossary
 ### VGA and Terminals
 
 - `drivers/vga.rs` owns the VGA buffer (80x25 cells at `0xB8000`): the 16 `Color`s, `ColorCode`, `Cell`, and the hardware cursor (CRT controller ports). It also programs the attribute controller so bright backgrounds are colours, not blink.
-- `terminal.rs` holds the `Terminal` type: contents, cursor and colour kept apart from the VGA buffer, wrapping and newline handling, and bytes outside printable ASCII shown as a placeholder. There are four Terminals; exactly one is the Active Terminal and is shown on the VGA buffer. All of them sit behind one `SpinLock` together with the Active Terminal's index, so a switch cannot interleave with a print. `kprint!` / `kprintln!` write to the Active Terminal; so does `terminal::Writer`, a `fmt::Write` that takes the lock per `write_str` and shows the Active Terminal on the VGA buffer when dropped. `terminal::echo` handles a key: F1-F4 make that Terminal the Active Terminal, anything else goes to the Active Terminal.
+- `terminal.rs` holds the `Terminal` type: contents, cursor and colour kept apart from the VGA buffer, wrapping and newline handling, and bytes outside printable ASCII shown as a placeholder. There are four Terminals; exactly one is the Active Terminal and is shown on the VGA buffer. All of them sit behind one `SpinLock` together with the Active Terminal's index, so a switch cannot interleave with a print. `kprint!` / `kprintln!` write to the Active Terminal; so does `terminal::Writer`, a `fmt::Write` that takes the lock per `write_str` and shows the Active Terminal on the VGA buffer when dropped. `terminal::echo` handles a key: F1-F4 make that Terminal the Active Terminal, anything else goes to the Active Terminal. `terminal::active` returns the Active Terminal's index and `terminal::clear` blanks it (Scrollback included).
 - `banner.rs` prints the coloured "42" and the 16 colours as swatches at boot.
 
 ### Scrollback
@@ -73,9 +73,15 @@ Each Terminal keeps 100 lines (`SCROLLBACK`) above the 25 on the VGA buffer. PgU
 
 ### Key dispatcher and the lock rule
 
-`dispatch` in `main.rs` receives every key from the `kmain` loop with no lock held: F12 runs the stack dump then the stack trace, every other key goes to `terminal::echo`. The Shell (#26) and IRQ-driven input (KFS-4) plug into it, not into `terminal`.
+`dispatch` in `main.rs` receives every key from the `kmain` loop with no lock held: F12 runs the stack dump then the stack trace, then the Shell prints its prompt and pending line again (`Shell::redraw`); every other key goes to the Shell. IRQ-driven input (KFS-4) plugs into it, not into `terminal`.
 
 The lock rule: the Terminals' lock is a leaf. Nothing else is locked or printed while it is held (it isn't reentrant, so a print under it spins forever), and nothing that prints runs on the input path while any lock is held. That is why F12 is handled by the dispatcher rather than inside `terminal::echo`, which holds the lock. KFS-4 interrupt handlers must follow the same rule.
+
+### Shell
+
+`shell.rs` is a debug Shell, not a POSIX one. The `kmain` loop owns the `Shell` by value (no `static`, no lock of its own) and the dispatcher hands it keys. It keeps one `LineEditor` per Terminal, picked by `terminal::active`, so each Terminal keeps its own pending line across F1-F4. A `LineEditor` builds a line in a fixed 75-byte buffer (one VGA row with the prompt): printable ASCII is appended, Backspace removes the last character and is refused on an empty line, so it never erases the prompt; extra input is ignored; Enter returns the line. It knows nothing about commands, so KFS-4's `get_line` can reuse it. Only accepted edits are echoed through `terminal::echo`; F1-F4 and PgUp/PgDn go straight to it, and the first time a Terminal is shown the Shell prints the prompt `kfs> ` on it.
+
+`shell::run` trims the line, splits off the first word and looks it up in `COMMANDS`, a static slice of `Command { name, help, run }` where `run` gets the rest of the line and a `&mut dyn fmt::Write`; an unknown name prints `unknown command: <name>`, an empty line nothing. Adding a command is adding a row; `help` prints the table. The others are `clear` (`terminal::clear`), `reboot` and `halt` (`arch::x86::reboot` and `halt_forever`). Commands print through a `terminal::Writer`, so no lock is held while they run (see the lock rule).
 
 ### Stack dump
 
@@ -92,12 +98,12 @@ The lock rule: the Terminals' lock is a leaf. Nothing else is locked or printed 
 ### Support modules
 
 - `sync.rs`: a hand-written busy-wait `SpinLock`. Shared mutable state lives behind it, never in a `static mut`. It does not disable interrupts (nothing runs in interrupt context yet).
-- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP and EBP) and port I/O (`inb`, `outb`, `outl`), per ADR 0001; also the Kernel stack's bounds, a copy of its live words and a checked read of one word.
+- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP and EBP, `reboot`'s `lidt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001; also the Kernel stack's bounds, a copy of its live words and a checked read of one word, and `reboot`: it waits (a bounded number of status reads) for the 8042 keyboard controller's input buffer to empty, sends it `0xFE` to pulse the CPU reset line, and if that does nothing loads an empty IDT and raises `int3`, a triple fault.
 - `drivers/serial.rs`: COM1 (16550) output, compiled in test builds only.
 
 ### Tests
 
-`testing.rs` is a custom test framework (`#![test_runner]`). `make test` builds the Kernel with `cfg(test)`; `tools/qemu-runner.sh` boots it in QEMU without a display, with COM1 on stdout and QEMU's `isa-debug-exit` device. Each `#[test_case]` reports over serial; `ShouldPanic` tests go through the real panic path and then check what was shown (the panic tests in `panic.rs`). The runner exits QEMU with 33 (success, mapped to 0) or 35 (failure), and fails on timeout. Tests live next to the code they cover (`terminal.rs`, `keyboard.rs`, `vga.rs`, `gdt.rs`, `sync.rs`, `panic.rs`, `banner.rs`, `stack.rs`, and the dispatcher's in `main.rs`).
+`testing.rs` is a custom test framework (`#![test_runner]`). `make test` builds the Kernel with `cfg(test)`; `tools/qemu-runner.sh` boots it in QEMU without a display, with COM1 on stdout and QEMU's `isa-debug-exit` device. Each `#[test_case]` reports over serial; `ShouldPanic` tests go through the real panic path and then check what was shown (the panic tests in `panic.rs`). The runner exits QEMU with 33 (success, mapped to 0) or 35 (failure), and fails on timeout. Tests live next to the code they cover (`terminal.rs`, `keyboard.rs`, `vga.rs`, `gdt.rs`, `sync.rs`, `panic.rs`, `banner.rs`, `stack.rs`, `shell.rs`, and the dispatcher's in `main.rs`).
 
 What tests cannot cover is in `make checklist`: screenshots of each manual step to compare by eye. A real panic cannot be typed, so `make test` covers it.
 

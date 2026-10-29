@@ -33,6 +33,10 @@ Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it 
 | PgUp / PgDn | Scrolls the Active Terminal through its Scrollback                 |
 | F12         | Prints a hex dump of the Kernel stack, then its frames (EBP chain) |
 
+## Shell
+
+Each Terminal runs a small debug Shell: type a command after the `kfs> ` prompt and press Enter. `help` lists the commands: `help`, `clear` (clears the Terminal), `reboot` and `halt` (stops the CPU).
+
 ## Download the ISO
 
 CI (`.github/workflows/ci.yml`) runs `make test` and `make` on every push and pull request. Each finished Milestone is tagged (`kfs-1`, `kfs-2`...) and gets a release-profile `kfs.iso` on the [Releases](../../releases) page, with `kfs.iso.sha256` next to it.

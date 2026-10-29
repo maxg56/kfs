@@ -162,6 +162,14 @@ impl Terminal {
         }
     }
 
+    /// A line of spaces in the current colour.
+    fn blank_line(&self) -> [Cell; WIDTH] {
+        [Cell {
+            byte: b' ',
+            color: self.color,
+        }; WIDTH]
+    }
+
     /// Moves to the start of a new line, blank in the current colour. Once `CAPACITY`
     /// lines are kept, the new line takes the place of the oldest, which is dropped.
     /// `continued` says the previous line filled all columns rather than ending with `\n`.
@@ -171,10 +179,7 @@ impl Terminal {
             self.oldest = (self.oldest + 1) % CAPACITY;
         }
         self.col = 0;
-        self.lines[self.newest] = [Cell {
-            byte: b' ',
-            color: self.color,
-        }; WIDTH];
+        self.lines[self.newest] = self.blank_line();
         self.continued[self.newest] = continued;
         if self.view > 0 {
             // Keep the same lines in view; old ones may have dropped out of the ring.
@@ -200,6 +205,17 @@ impl Terminal {
             byte: b' ',
             color: self.color,
         };
+    }
+
+    /// Blanks the Terminal in its current colour and puts the cursor and the view back
+    /// at the top; the Scrollback is emptied too.
+    pub fn clear(&mut self) {
+        self.oldest = 0;
+        self.newest = 0;
+        self.col = 0;
+        self.wrapped = false;
+        self.view = 0;
+        self.lines[0] = self.blank_line();
     }
 
     /// Reacts to a key as typing would: characters and Enter print, Backspace erases,
@@ -302,6 +318,19 @@ pub fn init() {
 /// Sets the colours of everything printed on the Active Terminal from now on.
 pub fn set_color(color: ColorCode) {
     TERMINALS.lock().active().set_color(color);
+}
+
+/// Index of the Active Terminal, from 0.
+pub fn active() -> usize {
+    TERMINALS.lock().active
+}
+
+/// Clears the Active Terminal (see [`Terminal::clear`]) and shows it on the VGA buffer.
+pub fn clear() {
+    let mut terminals = TERMINALS.lock();
+    let terminal = terminals.active();
+    terminal.clear();
+    terminal.show();
 }
 
 /// Reacts to a key press: F1 to F`COUNT` make that Terminal the Active Terminal (the
@@ -679,6 +708,25 @@ fn a_new_line_after_scrolling_is_blank() {
 }
 
 #[test_case]
+fn clear_blanks_the_terminal_and_empties_the_scrollback() {
+    let mut terminal = Terminal::new();
+    print_numbered_lines(&mut terminal, 40);
+    for _ in 0..WIDTH {
+        terminal.print("x"); // ends on an automatic wrap
+    }
+    terminal.page_up();
+    let yellow = ColorCode::new(Color::Yellow, Color::Black);
+    terminal.set_color(yellow);
+    terminal.clear();
+    assert_eq!(terminal.cursor(), (0, 0));
+    assert_eq!(terminal.kept_lines(), 1);
+    assert_eq!(terminal.char_at(0, 0), b' ');
+    assert_eq!(terminal.color_at(0, WIDTH - 1), yellow);
+    terminal.print("\n"); // not swallowed as the end of the wrapped line
+    assert_eq!(terminal.cursor(), (1, 0));
+}
+
+#[test_case]
 fn a_new_line_takes_the_current_colour() {
     let blue = ColorCode::new(Color::White, Color::Blue);
     let mut terminal = Terminal::new();
@@ -730,12 +778,6 @@ fn wrapping_a_long_line_also_scrolls() {
     assert_eq!(terminal.char_at(HEIGHT - 2, 79), b'9');
 }
 
-/// Index of the Active Terminal.
-#[cfg(test)]
-fn active_index() -> usize {
-    TERMINALS.lock().active
-}
-
 /// The VGA buffer's characters on `row`.
 #[cfg(test)]
 fn vga_bytes_of_row(row: usize) -> [u8; WIDTH] {
@@ -750,15 +792,15 @@ fn function_keys_switch_the_active_terminal_and_restore_it_exactly() {
     let shown1: [[u8; WIDTH]; HEIGHT] = core::array::from_fn(vga_bytes_of_row);
 
     echo(Key::Function(2));
-    assert_eq!(active_index(), 1);
+    assert_eq!(active(), 1);
     assert_ne!(&vga_bytes_of_row(cursor1.0 - 1)[..3], b"one");
-    kprint!("two");
+    kprint!("\ntwo"); // at the start of a line, whatever earlier tests left on Terminal 2
     let cursor2 = TERMINALS.lock().active().cursor();
     assert_eq!(&vga_bytes_of_row(cursor2.0)[..3], b"two");
     assert_eq!(vga::hardware_cursor(), cursor2);
 
     echo(Key::Function(1));
-    assert_eq!(active_index(), 0);
+    assert_eq!(active(), 0);
     let shown_again: [[u8; WIDTH]; HEIGHT] = core::array::from_fn(vga_bytes_of_row);
     assert!(shown1 == shown_again);
     assert_eq!(vga::hardware_cursor(), cursor1);
@@ -790,7 +832,7 @@ fn each_terminal_keeps_its_own_colour() {
     set_color(ColorCode::DEFAULT);
     kprintln!("x");
     echo(Key::Function(4));
-    kprintln!("y");
+    kprintln!("\ny"); // on a line of its own, whatever earlier tests left on Terminal 4
     let (row, _) = TERMINALS.lock().active().cursor();
     assert_eq!(
         vga::read_at(row - 1, 0),
@@ -812,7 +854,7 @@ fn unknown_function_keys_and_the_active_ones_own_key_do_nothing() {
     echo(Key::Function(COUNT as u8 + 1));
     echo(Key::Function(255));
     echo(Key::Function(1));
-    assert_eq!(active_index(), 0);
+    assert_eq!(active(), 0);
     assert_eq!(vga::hardware_cursor(), before);
     assert_eq!(&vga_bytes_of_row(before.0)[before.1 - 4..before.1], b"keep");
 }
@@ -822,7 +864,7 @@ fn a_panic_would_show_on_terminal_1_even_from_another() {
     echo(Key::Function(3));
     // SAFETY: nothing holds the lock; this test is the only user of the Terminals.
     unsafe { print_panic(format_args!("boom")) };
-    assert_eq!(active_index(), 0);
+    assert_eq!(active(), 0);
     let (row, _) = TERMINALS.lock().active().cursor();
     assert_eq!(&vga_bytes_of_row(row - 1)[..4], b"boom");
 }

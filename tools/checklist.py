@@ -55,41 +55,54 @@ def steps(m):
     """Each step acts, then yields (name, what its screenshot must show)."""
     yield "boot", ('"42" in large letters, one colour per line (light red, yellow, light green, light cyan, '
                    'light blue, light magenta, white, light grey); below, 16 solid background swatches from black '
-                   'to white, the bright ones not blinking; the underline cursor on the next line')
+                   'to white, the bright ones not blinking; then "kfs> " with the underline cursor after it')
     m.type("a A 1 ! - _ [ { ; :"); m.keys("ret")
     m.type("ab"); m.keys("backspace", "ret", "backspace")
-    yield "keys", '"a A 1 ! - _ [ { ; :", then "a" (the Backspace after Enter did nothing)'
+    yield "keys", ('"kfs> a A 1 ! - _ [ { ; :", "unknown command: a", "kfs> a", "unknown command: a", then "kfs> " '
+                   '(the Backspace after Enter did not erase the prompt)')
     m.type("x" * 80); m.keys("backspace"); m.type("y"); m.keys("ret", "backspace"); m.type("z"); m.keys("ret")
-    yield "wrap", '79 "x" then "y" on one line, "z" on the next: no blank line, no Backspace across Enter'
-    for i in range(30):
+    yield "wrap", ('"kfs> ", 74 "x" and "y" filling one row (the last 5 "x" were ignored), "unknown command: x...xy" '
+                   'over the next two, then "kfs> z", "unknown command: z" and "kfs> ": no blank line')
+    for i in range(7):  # two lines each, just enough to push the banner off the top
         m.type(f"l{i:02d}"); m.keys("ret")
-    yield "scroll", '"l29" on the second-to-last row; the newest (empty) line at the bottom'
+    yield "scroll", '"unknown command: l06" on the second-to-last row; "kfs> " on the bottom one'
     m.keys("pgup")
-    yield "pgup", 'the top of the "42" banner back on the top row (only 20 lines to go up), no cursor'
+    yield "pgup", 'the top of the "42" banner back on the top row (fewer than 24 lines to go up), no cursor'
     m.keys("pgdn")
     yield "pgdn", "same as scroll"
     m.keys("pgup"); m.type("q")
-    yield "snap", '"q" typed on the bottom row: typing returned the view to the newest line'
+    yield "snap", '"kfs> q" on the bottom row: typing returned the view to the newest line'
     m.keys("ret")
-    for i in range(130):
+    for i in range(65):
         m.type(f"n{i:03d}"); m.keys("ret")
     for _ in range(6):
         m.keys("pgup")
-    yield "limit", '"n006" on the top row: 131 lines, 125 kept, the view stops 100 lines up'
+    yield "limit", '"kfs> n003" on the top row: 125 lines kept, the view stops 100 lines up'
     m.keys("f2")
-    yield "f2", "Terminal 2: empty, cursor top left"
+    yield "f2", 'Terminal 2: "kfs> " top left, the cursor after it'
     m.type("deux"); m.keys("f1")
-    yield "f1-back", 'Terminal 1 as left: still scrolled up, "n006" on top'
+    yield "f1-back", 'Terminal 1 as left: still scrolled up, "kfs> n003" on top'
     m.keys("f5", "f1")
     yield "f5-f1", "unchanged: F5 doesn't exist, F1 is already active"
     m.keys("f2")
-    yield "f2-again", 'Terminal 2 kept "deux"'
+    yield "f2-again", 'Terminal 2 kept "kfs> deux"'
     m.keys("f12")
-    yield "f12", ('"ESP 0x... EBP 0x... stack 0x...-0x..., N bytes used", then rows "0x...: " of four 8-digit hex '
+    yield "f12", ('on the line after "kfs> deux", "ESP 0x... EBP 0x... stack 0x...-0x..., N bytes used", then rows "0x...: " of four 8-digit hex '
                   'words, addresses 16 bytes apart, "--------" for words below ESP; "<- EBP" on the row holding EBP '
                   'if it is among them; then "... N more rows up to 0x..." (or a last row ending with 2badb002 and '
                   'the Multiboot info address, kmain\'s arguments); then "#0 ret=0x... ebp=0x..." lines numbered '
-                  'from 0, EBPs increasing, the last one being kmain\'s frame, its ebp a few words below the top')
+                  'from 0, EBPs increasing, the last one being kmain\'s frame, its ebp a few words below the top; then '
+                  '"kfs> deux" again, the pending line kept')
+    m.keys("f3"); m.type("help"); m.keys("ret")
+    yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, reboot, '
+                   'halt), then "kfs> "')
+    m.type("clear"); m.keys("ret")
+    yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
+    m.type("reboot"); m.keys("ret")
+    time.sleep(3)  # the machine restarts: BIOS, GRUB, then the Kernel
+    yield "reboot", "same as boot: the Kernel booted again"
+    m.type("halt"); m.keys("ret"); m.type("x")
+    yield "halt", '"kfs> halt" under the banner and nothing after it: the "x" typed next never shows'
 
 
 def main():
