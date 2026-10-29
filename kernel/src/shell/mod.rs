@@ -4,7 +4,8 @@
 //! print through a `fmt::Write` sink that takes the Terminals' lock per write.
 
 mod commands;
-mod line_editor;
+mod completion;
+mod editor;
 mod parse;
 
 use core::fmt::Write as _;
@@ -12,7 +13,8 @@ use core::fmt::Write as _;
 use crate::drivers::keyboard::Key;
 use crate::terminal::{self, Writer};
 use commands::run;
-use line_editor::{Edit, History, LineEditor};
+use completion::{complete, list};
+use editor::{Edit, History, LineEditor};
 
 const PROMPT: &str = "kfs> ";
 
@@ -109,43 +111,6 @@ impl Shell {
         let editor = &self.editors[self.active];
         terminal::rewrite_input(PROMPT.len(), editor.as_str(), editor.cursor());
     }
-}
-
-/// What Tab adds at the cursor: the rest of the longest prefix shared by the `names`
-/// that start with the word before it, and whether only one name does. `None` if no
-/// name does, or if the cursor isn't at the end of the line's first word.
-fn complete<'n>(
-    line: &str,
-    cursor: usize,
-    names: impl Iterator<Item = &'n str>,
-) -> Option<(&'n str, bool)> {
-    let (word, after) = line.split_at(cursor);
-    if word.contains(' ') || after.starts_with(|c| c != ' ') {
-        return None;
-    }
-    let mut matches = names.filter(|name| name.starts_with(word));
-    let mut common = &matches.next()?[word.len()..];
-    let mut unique = true;
-    for name in matches {
-        unique = false;
-        let shared = common
-            .bytes()
-            .zip(name[word.len()..].bytes())
-            .take_while(|(a, b)| a == b)
-            .count();
-        common = &common[..shared];
-    }
-    Some((common, unique))
-}
-
-/// Prints, on a line of its own, the command names that start with `word`.
-fn list(word: &str) {
-    let mut out = Writer;
-    let _ = out.write_char('\n');
-    for name in commands::names().filter(|name| name.starts_with(word)) {
-        let _ = write!(out, "{name}  ");
-    }
-    let _ = out.write_char('\n');
 }
 
 #[cfg(test)]
