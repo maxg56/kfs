@@ -14,6 +14,16 @@ _Avoid_: OS, system
 The minimal assembly entry that carries the Multiboot header, sets up a stack and hands control to the Kernel's Rust entry point.
 _Avoid_: Bootloader, loader, start code
 
+### CPU
+
+**GDT**:
+The Global Descriptor Table the Kernel builds at `0x800`: a null descriptor plus flat kernel and user code, data and stack segments.
+_Avoid_: Segment table, descriptor table (alone)
+
+**Segment selector**:
+The 16-bit value loaded into a segment register: a GDT index shifted left by 3, plus the requested ring in the low 2 bits.
+_Avoid_: Segment, selector index
+
 ### Output
 
 **Terminal**:

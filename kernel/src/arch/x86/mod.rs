@@ -1,5 +1,6 @@
 //! The only module allowed to contain inline assembly.
 
+pub mod gdt;
 pub mod port;
 
 use core::arch::asm;

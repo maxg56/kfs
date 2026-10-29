@@ -2,10 +2,12 @@
 
 kfs is an i386 **Kernel** written in Rust (`no_std`, custom target) for the 42 "Kernel From Scratch" series. GRUB loads it through Multiboot. Milestone KFS-1 is done: boot, a coloured VGA text display, `kprintln!`, a panic screen, keyboard echo, Scrollback and four Terminals.
 
-Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, Terminal, Active Terminal, VGA buffer, Scrollback, Milestone). Decisions are in the ADRs:
+Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, GDT, Segment selector, Terminal, Active Terminal, VGA buffer, Scrollback, Milestone). Decisions are in the ADRs:
 
 - [0001 Kernel written in Rust](adr/0001-kernel-written-in-rust.md)
 - [0002 No external crates](adr/0002-no-external-crates.md)
+- [0003 Subject limits](adr/0003-subject-limits.md)
+- [0004 GDT at 0x800](adr/0004-gdt-at-0x800.md)
 
 The root [`README.md`](../README.md) is the short quick-start; this file goes deeper.
 
@@ -48,7 +50,11 @@ CONTEXT.md          Domain glossary
 
 ### Boot
 
-`boot/boot.asm` is the Boot stub. It carries the Multiboot v1 header (flag: memory info), reserves a 64 KiB stack, clears the direction flag, and calls `kmain(magic, info)` with the loader's EAX and EBX. `kernel/src/main.rs` defines `kmain`: it initialises the Terminals, refuses to continue if the magic is not `0x2BADB002` (prints a message and halts; in a test build it aborts the run), runs the tests in a test build, and otherwise shows the boot banner and loops forever polling the keyboard and echoing keys. The Multiboot info pointer is not read yet.
+`boot/boot.asm` is the Boot stub. It carries the Multiboot v1 header (flag: memory info), reserves a 64 KiB stack, clears the direction flag, and calls `kmain(magic, info)` with the loader's EAX and EBX. `kernel/src/main.rs` defines `kmain`: it refuses to continue if the magic is not `0x2BADB002`, loads the Kernel's GDT, initialises the Terminals, runs the tests in a test build, and otherwise shows the boot banner and loops forever polling the keyboard and echoing keys. A refusal prints the reason and halts (in a test build it aborts the run). The Multiboot info pointer is only used to keep the GDT off it.
+
+### GDT
+
+`arch/x86/gdt.rs` replaces the GDT GRUB left behind, first thing in `kmain`. The table is one array: the null descriptor, then kernel code, data and stack (ring 0) and user code, data and stack (ring 3), all flat (base 0, limit 4 GiB). `gdt::init` copies it to `0x800` (ADR 0004), `lgdt`s it, loads `DS`/`ES`/`FS`/`GS` with `KERNEL_DATA` and `SS` with `KERNEL_STACK`, and reloads `CS` with `KERNEL_CODE` through a far return. Before copying, it refuses if the table would overlap the Multiboot information structure or the Kernel image. The Segment selectors are exported constants (`KERNEL_CODE`, `KERNEL_DATA`, `KERNEL_STACK`, `USER_CODE`, `USER_DATA`, `USER_STACK`); `gdt::sgdt` and `gdt::entries` read back the GDTR and the live descriptors. A TSS later is one more row: the GDTR limit and the copy size follow the array's length.
 
 ### VGA and Terminals
 
@@ -71,12 +77,12 @@ Each Terminal keeps 100 lines (`SCROLLBACK`) above the 25 on the VGA buffer. PgU
 ### Support modules
 
 - `sync.rs`: a hand-written busy-wait `SpinLock`. Shared mutable state lives behind it, never in a `static mut`. It does not disable interrupts (nothing runs in interrupt context yet).
-- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001.
+- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001.
 - `drivers/serial.rs`: COM1 (16550) output, compiled in test builds only.
 
 ### Tests
 
-`testing.rs` is a custom test framework (`#![test_runner]`). `make test` builds the Kernel with `cfg(test)`; `tools/qemu-runner.sh` boots it in QEMU without a display, with COM1 on stdout and QEMU's `isa-debug-exit` device. Each `#[test_case]` reports over serial; `ShouldPanic` tests go through the real panic path and then check what was shown (the panic tests in `panic.rs`). The runner exits QEMU with 33 (success, mapped to 0) or 35 (failure), and fails on timeout. Tests live next to the code they cover (`terminal.rs`, `keyboard.rs`, `vga.rs`, `sync.rs`, `panic.rs`, `banner.rs`).
+`testing.rs` is a custom test framework (`#![test_runner]`). `make test` builds the Kernel with `cfg(test)`; `tools/qemu-runner.sh` boots it in QEMU without a display, with COM1 on stdout and QEMU's `isa-debug-exit` device. Each `#[test_case]` reports over serial; `ShouldPanic` tests go through the real panic path and then check what was shown (the panic tests in `panic.rs`). The runner exits QEMU with 33 (success, mapped to 0) or 35 (failure), and fails on timeout. Tests live next to the code they cover (`terminal.rs`, `keyboard.rs`, `vga.rs`, `gdt.rs`, `sync.rs`, `panic.rs`, `banner.rs`).
 
 What tests cannot cover is in `make checklist`: screenshots of each manual step to compare by eye. A real panic cannot be typed, so `make test` covers it.
 

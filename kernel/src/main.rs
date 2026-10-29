@@ -20,19 +20,18 @@ const MULTIBOOT_BOOTLOADER_MAGIC: u32 = 0x2BAD_B002;
 
 /// Rust entry point, called by the Boot stub once a stack is set up.
 ///
-/// `_info` is the physical address of the Multiboot information structure;
-/// nothing reads it until memory management (KFS-3).
+/// `info` is the physical address of the Multiboot information structure; only the
+/// GDT's placement check uses it until memory management (KFS-3).
 #[unsafe(no_mangle)]
-pub extern "C" fn kmain(magic: u32, _info: u32) -> ! {
-    terminal::init();
+pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     if magic != MULTIBOOT_BOOTLOADER_MAGIC {
-        const MESSAGE: &str = "kfs: not booted by a Multiboot loader";
-        kprintln!("{}", MESSAGE);
-        #[cfg(test)]
-        testing::abort(MESSAGE);
-        #[cfg(not(test))]
-        arch::x86::halt_forever();
+        refuse("kfs: not booted by a Multiboot loader");
     }
+    // Before anything that could fault, leave GRUB's GDT for ours.
+    if let Err(reason) = arch::x86::gdt::init(info) {
+        refuse(reason);
+    }
+    terminal::init();
 
     // The test harness never returns, so test builds don't reach the loop below.
     #[cfg(test)]
@@ -46,6 +45,16 @@ pub extern "C" fn kmain(magic: u32, _info: u32) -> ! {
             None => core::hint::spin_loop(),
         }
     }
+}
+
+/// Stops the boot: shows why on the Terminal, or fails the test run.
+fn refuse(reason: &str) -> ! {
+    terminal::init();
+    kprintln!("{}", reason);
+    #[cfg(test)]
+    testing::abort(reason);
+    #[cfg(not(test))]
+    arch::x86::halt_forever();
 }
 
 #[cfg(not(test))]
