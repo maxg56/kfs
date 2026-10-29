@@ -60,28 +60,32 @@ fn refuse(reason: &str) -> ! {
     arch::x86::halt_forever();
 }
 
-/// Acts on a key press: F12 dumps the Kernel stack, every other key goes to
+/// Acts on a key press: F12 dumps and traces the Kernel stack, every other key goes to
 /// [`terminal::echo`]. Runs with no lock held, so what it calls may print.
 fn dispatch(key: Key) {
     match key {
         Key::Function(12) => {
-            // On a fresh line, so the dump fits the VGA buffer; a Terminal never fails a write.
+            // On a fresh line, so the output fits the VGA buffer; a Terminal never fails a write.
             use core::fmt::Write as _;
             let mut out = terminal::Writer;
-            let _ = out.write_str("\n").and_then(|()| stack::dump(&mut out));
+            let _ = out
+                .write_str("\n")
+                .and_then(|()| stack::dump(&mut out))
+                .and_then(|()| stack::trace(&mut out));
         }
         _ => terminal::echo(key),
     }
 }
 
 #[test_case]
-fn f12_prints_the_stack_dump_and_returns() {
+fn f12_prints_the_stack_dump_and_trace_and_returns() {
     use drivers::vga::{HEIGHT, read_at};
     dispatch(Key::Function(12)); // a deadlock would hang here until KFS_TEST_TIMEOUT
-    let header = b"ESP 0x";
-    let dumped =
-        (0..HEIGHT).any(|row| (0..header.len()).all(|col| read_at(row, col).byte == header[col]));
-    assert!(dumped, "no dump header on the VGA buffer");
+    let shown = |text: &[u8]| {
+        (0..HEIGHT).any(|row| (0..text.len()).all(|col| read_at(row, col).byte == text[col]))
+    };
+    assert!(shown(b"ESP 0x"), "no dump header on the VGA buffer");
+    assert!(shown(b"#0 ret=0x"), "no trace on the VGA buffer");
 }
 
 #[cfg(not(test))]

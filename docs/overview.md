@@ -8,6 +8,7 @@ Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here 
 - [0002 No external crates](adr/0002-no-external-crates.md)
 - [0003 Subject limits](adr/0003-subject-limits.md)
 - [0004 GDT at 0x800](adr/0004-gdt-at-0x800.md)
+- [0005 Frame pointers always on](adr/0005-frame-pointers-always-on.md)
 
 The root [`README.md`](../README.md) is the short quick-start; this file goes deeper.
 
@@ -36,7 +37,7 @@ On distros with `grub2-*` tools, override `GRUB_MKRESCUE` and `GRUB_DIR`.
 boot/boot.asm       Boot stub (NASM): Multiboot header, stack, call into kmain
 boot/grub.cfg       GRUB menu: one entry, no timeout
 linker.ld           Linker script
-i686-kfs.json       Custom target spec (soft-float, panic=abort, no red zone)
+i686-kfs.json       Custom target spec (soft-float, panic=abort, no red zone, frame pointers: ADR 0005)
 kernel/             The Kernel crate (no dependencies)
   build.rs          Assembles boot.asm with nasm and links it with linker.ld
   src/              See below
@@ -50,7 +51,7 @@ CONTEXT.md          Domain glossary
 
 ### Boot
 
-`boot/boot.asm` is the Boot stub. It carries the Multiboot v1 header (flag: memory info), reserves a 64 KiB stack (its bounds exported as `stack_bottom` / `stack_top`), clears the direction flag, and calls `kmain(magic, info)` with the loader's EAX and EBX. `kernel/src/main.rs` defines `kmain`: it refuses to continue if the magic is not `0x2BADB002`, loads the Kernel's GDT, initialises the Terminals, runs the tests in a test build, and otherwise shows the boot banner and loops forever polling the keyboard and handing each key to `dispatch` (see Key dispatcher). A refusal prints the reason and halts (in a test build it aborts the run). The Multiboot info pointer is only used to keep the GDT off it.
+`boot/boot.asm` is the Boot stub. It carries the Multiboot v1 header (flag: memory info), reserves a 64 KiB stack (its bounds exported as `stack_bottom` / `stack_top`), clears the direction flag, zeroes EBP so the stack trace ends there, and calls `kmain(magic, info)` with the loader's EAX and EBX. `kernel/src/main.rs` defines `kmain`: it refuses to continue if the magic is not `0x2BADB002`, loads the Kernel's GDT, initialises the Terminals, runs the tests in a test build, and otherwise shows the boot banner and loops forever polling the keyboard and handing each key to `dispatch` (see Key dispatcher). A refusal prints the reason and halts (in a test build it aborts the run). The Multiboot info pointer is only used to keep the GDT off it.
 
 ### GDT
 
@@ -72,13 +73,17 @@ Each Terminal keeps 100 lines (`SCROLLBACK`) above the 25 on the VGA buffer. PgU
 
 ### Key dispatcher and the lock rule
 
-`dispatch` in `main.rs` receives every key from the `kmain` loop with no lock held: F12 runs the stack dump, every other key goes to `terminal::echo`. The Shell (#26) and IRQ-driven input (KFS-4) plug into it, not into `terminal`.
+`dispatch` in `main.rs` receives every key from the `kmain` loop with no lock held: F12 runs the stack dump then the stack trace, every other key goes to `terminal::echo`. The Shell (#26) and IRQ-driven input (KFS-4) plug into it, not into `terminal`.
 
 The lock rule: the Terminals' lock is a leaf. Nothing else is locked or printed while it is held (it isn't reentrant, so a print under it spins forever), and nothing that prints runs on the input path while any lock is held. That is why F12 is handled by the dispatcher rather than inside `terminal::echo`, which holds the lock. KFS-4 interrupt handlers must follow the same rule.
 
 ### Stack dump
 
-`stack.rs` prints the Kernel stack: `stack::dump(out: &mut dyn fmt::Write)` writes a header (ESP, EBP, the stack bounds, the bytes in use), then one line per 16-byte row from the row holding ESP up to `stack_top`, four 32-bit words in hex each. Words below ESP in the first row are free stack and show as `--------`; the row holding EBP is marked `<- EBP` (EBP is only a frame pointer where the compiler kept one). At most 21 rows are printed, nearest ESP first, so the dump fits the VGA buffer after the blank line the dispatcher starts it with; a last line counts the rows skipped. It takes no lock and doesn't allocate, so any sink works: the dispatcher passes a `terminal::Writer`, tests a fixed-size `testing::Buffer`. `arch::x86` reads ESP, EBP and the stack bounds, and copies the rows shown into a local array with volatile reads (live frames change under it, so no reference to them is made); the formatting itself is safe Rust over that copy, which tests feed a fake stack.
+`stack.rs` prints the Kernel stack: `stack::dump(out: &mut dyn fmt::Write)` writes a header (ESP, EBP, the stack bounds, the bytes in use), then one line per 16-byte row from the row holding ESP up to `stack_top`, four 32-bit words in hex each. Words below ESP in the first row are free stack and show as `--------`; the row holding EBP is marked `<- EBP`. At most 13 rows are printed, nearest ESP first, so the dump and a full trace fit the VGA buffer together after the blank line the dispatcher starts with; a last line counts the rows skipped. It takes no lock and doesn't allocate, so any sink works: the dispatcher passes a `terminal::Writer`, tests a fixed-size `testing::Buffer`. `arch::x86` reads ESP, EBP and the stack bounds, and copies the rows shown into a local array with volatile reads (live frames change under it, so no reference to them is made); the formatting itself is safe Rust over that copy, which tests feed a fake stack.
+
+### Stack trace
+
+`stack::trace(out)` follows the chain of saved EBPs from the current one and writes one line per frame, `#0 ret=0x... ebp=0x...` (`[ebp + 4]` is the return address, `[ebp]` the caller's EBP), up to `kmain`'s frame; `stack::trace_from(ebp, out)` starts from a given EBP, e.g. one saved at a fault (KFS-4). The walk stops when EBP is 0 (the Boot stub's), leaves the stack, is misaligned or isn't above the previous one, and after 8 frames, so a corrupted chain can't fault or loop. Every function keeps a frame pointer, in release too (ADR 0005). Same rules as the dump: no lock, no allocation, nothing that panics. The walk reads words through a closure and gets the stack bounds as arguments, so tests run it on a fake stack in an array; the live read is `arch::x86::stack_word`, a volatile read of one word that refuses addresses outside the stack or misaligned.
 
 ### Panic
 
@@ -87,7 +92,7 @@ The lock rule: the Terminals' lock is a leaf. Nothing else is locked or printed 
 ### Support modules
 
 - `sync.rs`: a hand-written busy-wait `SpinLock`. Shared mutable state lives behind it, never in a `static mut`. It does not disable interrupts (nothing runs in interrupt context yet).
-- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP and EBP) and port I/O (`inb`, `outb`, `outl`), per ADR 0001; also the Kernel stack's bounds and a copy of its live words.
+- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP and EBP) and port I/O (`inb`, `outb`, `outl`), per ADR 0001; also the Kernel stack's bounds, a copy of its live words and a checked read of one word.
 - `drivers/serial.rs`: COM1 (16550) output, compiled in test builds only.
 
 ### Tests

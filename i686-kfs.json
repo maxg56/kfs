@@ -12,6 +12,7 @@
     "linker": "rust-lld",
     "panic-strategy": "abort",
     "disable-redzone": true,
+    "frame-pointer": "always",
     "relocation-model": "static",
     "position-independent-executables": false,
     "rustc-abi": "softfloat",

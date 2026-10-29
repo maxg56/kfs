@@ -27,11 +27,11 @@ Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it 
 
 ## Keys
 
-| Key         | What it does                                                      |
-| ----------- | ----------------------------------------------------------------- |
-| F1-F4       | Makes that Terminal the Active Terminal                           |
-| PgUp / PgDn | Scrolls the Active Terminal through its Scrollback                |
-| F12         | Prints a hex dump of the Kernel stack, from ESP up to its top     |
+| Key         | What it does                                                       |
+| ----------- | ------------------------------------------------------------------ |
+| F1-F4       | Makes that Terminal the Active Terminal                            |
+| PgUp / PgDn | Scrolls the Active Terminal through its Scrollback                 |
+| F12         | Prints a hex dump of the Kernel stack, then its frames (EBP chain) |
 
 ## Download the ISO
 

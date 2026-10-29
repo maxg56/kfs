@@ -26,6 +26,7 @@ extern kmain
 _start:
     mov esp, stack_top
     cld                                    ; the ABI requires DF=0; Multiboot doesn't promise it
+    xor ebp, ebp                           ; kmain saves this EBP: 0 ends the stack trace's walk
     push ebx                               ; kmain(magic, info): cdecl pushes right to left
     push eax
     call kmain                             ; never returns

@@ -43,7 +43,7 @@ pub fn esp() -> usize {
     esp
 }
 
-/// The caller's EBP: its frame pointer if the compiler kept one, any value otherwise.
+/// The caller's EBP, its frame pointer: the target spec keeps one in every function.
 #[inline(always)]
 pub fn ebp() -> usize {
     let ebp;
@@ -67,4 +67,16 @@ pub fn copy_stack(addr: usize, buf: &mut [u32]) -> usize {
         *word = unsafe { ((start + i * size_of::<u32>()) as *const u32).read_volatile() };
     }
     count
+}
+
+/// The Kernel stack's word at `addr`, or `None` if `addr` isn't a word-aligned address in it.
+pub fn stack_word(addr: usize) -> Option<u32> {
+    let (bottom, top) = stack_bounds();
+    if !(bottom..top).contains(&addr) || !addr.is_multiple_of(size_of::<u32>()) {
+        return None;
+    }
+    // SAFETY: as in `copy_stack`: a word-aligned, initialised address in the Kernel's own
+    // stack (`top` is word-aligned too, so the whole word is inside), read once through a
+    // raw pointer since a live frame may change it.
+    Some(unsafe { (addr as *const u32).read_volatile() })
 }

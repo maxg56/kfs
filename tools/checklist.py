@@ -87,8 +87,9 @@ def steps(m):
     m.keys("f12")
     yield "f12", ('"ESP 0x... EBP 0x... stack 0x...-0x..., N bytes used", then rows "0x...: " of four 8-digit hex '
                   'words, addresses 16 bytes apart, "--------" for words below ESP; "<- EBP" on the row holding EBP '
-                  'if it is among them; the last row ends with 2badb002 and the Multiboot info address, kmain\'s '
-                  'arguments (or "... N more rows up to 0x..." if the stack is longer than the rows shown)')
+                  'if it is among them; then "... N more rows up to 0x..." (or a last row ending with 2badb002 and '
+                  'the Multiboot info address, kmain\'s arguments); then "#0 ret=0x... ebp=0x..." lines numbered '
+                  'from 0, EBPs increasing, the last one being kmain\'s frame, its ebp a few words below the top')
 
 
 def main():
