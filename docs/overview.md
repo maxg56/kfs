@@ -41,6 +41,7 @@ i686-kfs.json       Custom target spec (soft-float, panic=abort, no red zone, fr
 kernel/             The Kernel crate (no dependencies)
   build.rs          Assembles boot.asm with nasm and links it with linker.ld
   src/              See below; the drivers are split by part:
+    arch/x86/       Inline assembly and port I/O: cpu.rs, reset.rs, stack.rs, port.rs, gdt/
     drivers/keyboard/ mod.rs (Key, poll, next_key), decoder.rs, layout.rs, queue.rs
     drivers/vga/    mod.rs (buffer, init), color.rs, cursor.rs, attribute.rs
 tools/qemu-runner.sh  Cargo runner: boots Kernel ELFs under QEMU, maps exit codes
@@ -57,7 +58,7 @@ CONTEXT.md          Domain glossary
 
 ### GDT
 
-`arch/x86/gdt.rs` replaces the GDT GRUB left behind, first thing in `kmain`. The table is one array: the null descriptor, then kernel code, data and stack (ring 0) and user code, data and stack (ring 3), all flat (base 0, limit 4 GiB). `gdt::init` copies it to `0x800` (ADR 0004), `lgdt`s it, loads `DS`/`ES`/`FS`/`GS` with `KERNEL_DATA` and `SS` with `KERNEL_STACK`, and reloads `CS` with `KERNEL_CODE` through a far return. Before copying, it refuses if the table would overlap the Multiboot information structure or the Kernel image. The Segment selectors are exported constants (`KERNEL_CODE`, `KERNEL_DATA`, `KERNEL_STACK`, `USER_CODE`, `USER_DATA`, `USER_STACK`); `gdt::sgdt` and `gdt::entries` read back the GDTR and the live descriptors. A TSS later is one more row: the GDTR limit and the copy size follow the array's length.
+`arch/x86/gdt/` replaces the GDT GRUB left behind, first thing in `kmain`: `descriptor.rs` encodes and decodes a `Descriptor` and holds the access byte and flag values, `guard.rs` checks where the table would land, and `mod.rs` holds the selectors, the table and the code that loads and reads it. The table is one array: the null descriptor, then kernel code, data and stack (ring 0) and user code, data and stack (ring 3), all flat (base 0, limit 4 GiB). `gdt::init` copies it to `0x800` (ADR 0004), `lgdt`s it, loads `DS`/`ES`/`FS`/`GS` with `KERNEL_DATA` and `SS` with `KERNEL_STACK`, and reloads `CS` with `KERNEL_CODE` through a far return. Before copying, it refuses if the table would overlap the Multiboot information structure or the Kernel image. The Segment selectors are exported constants (`KERNEL_CODE`, `KERNEL_DATA`, `KERNEL_STACK`, `USER_CODE`, `USER_DATA`, `USER_STACK`); `gdt::sgdt` and `gdt::entries` read back the GDTR and the live descriptors. A TSS later is one more row: the GDTR limit and the copy size follow the array's length.
 
 ### VGA and Terminals
 
@@ -102,7 +103,7 @@ The lock rule: the Terminals' lock is a leaf. Nothing else is locked or printed 
 ### Support modules
 
 - `sync.rs`: a hand-written busy-wait `SpinLock`. Shared mutable state lives behind it, never in a `static mut`. It does not disable interrupts (nothing runs in interrupt context yet).
-- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP and EBP, `reboot`'s `lidt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001; also the Kernel stack's bounds, a copy of its live words and a checked read of one word, and `reboot`: it waits (a bounded number of status reads) for the 8042 keyboard controller's input buffer to empty, sends it `0xFE` to pulse the CPU reset line, and if that does nothing loads an empty IDT and raises `int3`, a triple fault.
+- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP and EBP, `reboot`'s `lidt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001. `mod.rs` only declares the submodules and re-exports their functions, so callers keep writing `x86::halt_forever`, `x86::esp`, and so on. `cpu.rs` has `disable_interrupts` and `halt_forever`; `port.rs` the port I/O; `gdt/` the GDT (see GDT); `stack.rs` the Kernel stack's bounds, a copy of its live words and a checked read of one word; `reset.rs` has `reboot`: it waits (a bounded number of status reads) for the 8042 keyboard controller's input buffer to empty, sends it `0xFE` to pulse the CPU reset line, and if that does nothing loads an empty IDT and raises `int3`, a triple fault.
 - `drivers/serial.rs`: COM1 (16550) output, compiled in test builds only.
 
 ### Tests

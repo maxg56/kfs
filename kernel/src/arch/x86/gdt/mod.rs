@@ -4,8 +4,16 @@
 //! Flat model: every segment spans the whole 4 GiB from base 0; protection comes from
 //! paging (KFS-3). The segments only differ by privilege level and code/data type.
 
+mod descriptor;
+mod guard;
+
 use core::arch::asm;
-use core::ops::Range;
+pub use descriptor::Descriptor;
+use descriptor::{
+    FLAT_LIMIT, GRANULARITY_32, KERNEL_CODE_ACCESS, KERNEL_DATA_ACCESS, USER_CODE_ACCESS,
+    USER_DATA_ACCESS,
+};
+use guard::conflict;
 
 /// Where the table lives.
 const ADDRESS: u32 = 0x800;
@@ -26,24 +34,6 @@ pub const USER_DATA: u16 = 5 << 3 | 3;
 #[cfg_attr(not(test), allow(dead_code))] // used once ring 3 exists
 pub const USER_STACK: u16 = 6 << 3 | 3;
 
-/// Largest limit (20 bits); with [`GRANULARITY_32`] it counts 4 KiB pages, so 4 GiB.
-const FLAT_LIMIT: u32 = 0xF_FFFF;
-
-/// Access byte bits: P(7) DPL(6-5) S(4) then the type: E(3) DC(2) RW(1) A(0).
-/// A (accessed) is left 0: the CPU sets it when a segment register loads the descriptor.
-/// 1001_1010: present, ring 0, code/data segment, executable, non-conforming, readable.
-const KERNEL_CODE_ACCESS: u8 = 0x9A;
-/// 1001_0010: present, ring 0, code/data segment, data, writable, grows up.
-const KERNEL_DATA_ACCESS: u8 = 0x92;
-/// 1111_1010: present, ring 3, code/data segment, executable, non-conforming, readable.
-const USER_CODE_ACCESS: u8 = 0xFA;
-/// 1111_0010: present, ring 3, code/data segment, data, writable, grows up.
-const USER_DATA_ACCESS: u8 = 0xF2;
-
-/// Flag bits: G(3) D/B(2) L(1) AVL(0).
-/// 1100: limit in 4 KiB pages, 32-bit segment, not 64-bit code, AVL unused.
-const GRANULARITY_32: u8 = 0xC;
-
 /// The table, indexed by selector >> 3. Adding a row (e.g. a TSS) is all it takes to grow it.
 const TABLE: &[Descriptor] = &[
     Descriptor::NULL,
@@ -58,79 +48,11 @@ const TABLE: &[Descriptor] = &[
 /// Size of the table in bytes.
 const SIZE: u32 = size_of_val(TABLE) as u32;
 
-/// Bytes of the Multiboot v1 information structure, through its last (framebuffer) field.
-const MULTIBOOT_INFO_SIZE: u32 = 0x74;
-
-/// Where GRUB loads the Kernel image (linker.ld); it runs up from there.
-const KERNEL_START: u32 = 0x10_0000;
-
-/// One 8-byte segment descriptor, in the layout the CPU reads.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[repr(transparent)]
-pub struct Descriptor(u64);
-
-impl Descriptor {
-    const NULL: Self = Self(0);
-
-    /// Packs a 32-bit base, a 20-bit limit, the access byte and the 4 flag bits.
-    const fn new(base: u32, limit: u32, access: u8, flags: u8) -> Self {
-        let base = base as u64;
-        let limit = limit as u64;
-        Self(
-            (limit & 0xFFFF)
-                | (base & 0xFF_FFFF) << 16
-                | (access as u64) << 40
-                | (limit >> 16 & 0xF) << 48
-                | (flags as u64 & 0xF) << 52
-                | (base >> 24) << 56,
-        )
-    }
-
-    pub fn base(self) -> u32 {
-        (self.0 >> 16 & 0xFF_FFFF | (self.0 >> 56) << 24) as u32
-    }
-
-    /// The raw 20-bit limit, in bytes or 4 KiB pages depending on the G flag.
-    pub fn limit(self) -> u32 {
-        (self.0 & 0xFFFF | (self.0 >> 48 & 0xF) << 16) as u32
-    }
-
-    pub fn access(self) -> u8 {
-        (self.0 >> 40) as u8
-    }
-
-    pub fn flags(self) -> u8 {
-        (self.0 >> 52 & 0xF) as u8
-    }
-
-    /// Descriptor privilege level: the ring allowed to use the segment.
-    pub fn dpl(self) -> u8 {
-        self.access() >> 5 & 0b11
-    }
-}
-
 /// The GDTR: the table's last valid byte offset and its linear address.
 #[repr(C, packed)]
 pub struct Gdtr {
     pub limit: u16,
     pub base: u32,
-}
-
-/// What a table at `gdt` would overwrite, if anything, given the Multiboot information
-/// structure's address.
-fn conflict(gdt: Range<u32>, multiboot_info: u32) -> Option<&'static str> {
-    let info = multiboot_info..multiboot_info.saturating_add(MULTIBOOT_INFO_SIZE);
-    if overlaps(&gdt, &info) {
-        Some("kfs: the GDT at 0x800 would overwrite the Multiboot info")
-    } else if overlaps(&gdt, &(KERNEL_START..u32::MAX)) {
-        Some("kfs: the GDT at 0x800 would overwrite the Kernel")
-    } else {
-        None
-    }
-}
-
-fn overlaps(a: &Range<u32>, b: &Range<u32>) -> bool {
-    a.start < b.end && b.start < a.end
 }
 
 /// Copies the table to [`ADDRESS`], loads it and reloads every segment register:

@@ -23,17 +23,6 @@ fn each_row_encodes_to_its_known_descriptor() {
 }
 
 #[test_case]
-fn a_descriptor_decodes_what_it_encodes() {
-    let d = Descriptor::new(0x1234_5678, 0xA_BCDE, 0xF2, 0x4);
-    assert_eq!(d.0, 0x124A_F234_5678_BCDE);
-    assert_eq!(d.base(), 0x1234_5678);
-    assert_eq!(d.limit(), 0xA_BCDE);
-    assert_eq!(d.access(), 0xF2);
-    assert_eq!(d.flags(), 0x4);
-    assert_eq!(d.dpl(), 3);
-}
-
-#[test_case]
 fn selectors_index_their_rows_with_their_ring() {
     let selectors = [
         (KERNEL_CODE, 0x08, KERNEL_CODE_ACCESS),
@@ -86,26 +75,4 @@ fn segment_registers_hold_the_kernel_selectors() {
     assert_eq!(cs, KERNEL_CODE);
     assert_eq!([ds, es, fs, gs], [KERNEL_DATA; 4]);
     assert_eq!(ss, KERNEL_STACK);
-}
-
-#[test_case]
-fn the_table_must_not_overwrite_the_multiboot_info_or_the_kernel() {
-    assert!(overlaps(&(0..10), &(9..20)));
-    assert!(overlaps(&(5..6), &(0..10)));
-    assert!(!overlaps(&(0..10), &(10..20)));
-    assert!(!overlaps(&(10..20), &(0..10)));
-
-    let (start, end) = (ADDRESS, ADDRESS + SIZE);
-    let info = |at| conflict(start..end, at);
-    let message = Some("kfs: the GDT at 0x800 would overwrite the Multiboot info");
-    assert_eq!(info(start), message);
-    assert_eq!(info(end - 1), message);
-    assert_eq!(info(start - MULTIBOOT_INFO_SIZE + 1), message);
-    assert_eq!(info(start - MULTIBOOT_INFO_SIZE), None);
-    assert_eq!(info(end), None);
-    assert_eq!(info(u32::MAX), None);
-
-    let kernel = Some("kfs: the GDT at 0x800 would overwrite the Kernel");
-    assert_eq!(conflict(KERNEL_START - 8..KERNEL_START + 8, 0x9500), kernel);
-    assert_eq!(conflict(KERNEL_START - SIZE..KERNEL_START, 0x9500), None);
 }
