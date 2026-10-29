@@ -2,7 +2,7 @@ use super::*;
 
 #[test_case]
 fn f12_prints_the_stack_dump_and_trace_then_the_prompt() {
-    use drivers::vga::{HEIGHT, hardware_cursor, read_at};
+    use crate::drivers::vga::{HEIGHT, hardware_cursor, read_at};
     dispatch(&mut Shell::new(), Key::Function(12)); // a deadlock would hang here until KFS_TEST_TIMEOUT
     let shown = |text: &[u8]| {
         (0..HEIGHT).any(|row| (0..text.len()).all(|col| read_at(row, col).byte == text[col]))
@@ -16,8 +16,8 @@ fn f12_prints_the_stack_dump_and_trace_then_the_prompt() {
 
 #[test_case]
 fn queued_keys_reach_the_shell_through_dispatch() {
-    use drivers::keyboard::KeyQueue;
-    use drivers::vga::{hardware_cursor, read_at};
+    use crate::drivers::keyboard::KeyQueue;
+    use crate::drivers::vga::{hardware_cursor, read_at};
     let queue = KeyQueue::new();
     let mut shell = Shell::new();
     for key in [Key::Function(2), Key::Enter] {
