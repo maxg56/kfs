@@ -153,7 +153,5 @@ impl<const N: usize> fmt::Write for Buffer<N> {
     }
 }
 
-#[test_case]
-fn trivial_assertion() {
-    assert_eq!(1 + 1, 2);
-}
+#[cfg(test)]
+mod tests;
