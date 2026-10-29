@@ -1,10 +1,13 @@
 //! PS/2 keyboard: turns scancodes (set 1) into [`Key`] events.
 //!
-//! Everything else asks [`next_key`] for the next event and never sees a port, so
-//! KFS-4 can feed the [`Decoder`] from IRQ1 instead of polling without touching callers.
+//! [`poll`] is the producer: it reads the controller, decodes and pushes into a lock-free
+//! [`KeyQueue`]. Everything else takes keys with [`next_key`] and never sees a port, so
+//! KFS-4 can call [`poll`] from IRQ1 instead of the `kmain` loop without touching callers.
+
+use core::cell::UnsafeCell;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::arch::x86::port::inb;
-use crate::sync::SpinLock;
 
 /// PS/2 controller status port; bit 0 says the output buffer holds a byte.
 const STATUS_PORT: u16 = 0x64;
@@ -117,22 +120,109 @@ impl Decoder {
     }
 }
 
-static DECODER: SpinLock<Decoder> = SpinLock::new(Decoder::new(&US_QWERTY));
+/// How many keys the queue holds before [`KeyQueue::push`] drops them.
+/// A power of two, so the wrapping counters below stay continuous `% QUEUE_SIZE`.
+const QUEUE_SIZE: usize = 16;
+const _: () = assert!(QUEUE_SIZE.is_power_of_two());
 
-/// The next key press, or `None` if the keyboard has nothing new. Never blocks.
-pub fn next_key() -> Option<Key> {
+/// A fixed-size ring of keys for one producer and one consumer, with no lock: the
+/// producer may be an interrupt handler, which must never wait for the code it interrupted.
+///
+/// `head` and `tail` count pops and pushes since creation (wrapping); a slot is
+/// `count % QUEUE_SIZE`. Only the producer writes `tail` and only the consumer `head`.
+/// It isn't `Sync` (its slots are `UnsafeCell`s): sharing one between contexts is
+/// [`Keyboard`]'s job, which states who produces and who consumes.
+pub struct KeyQueue {
+    slots: [UnsafeCell<Key>; QUEUE_SIZE],
+    head: AtomicUsize,
+    tail: AtomicUsize,
+}
+
+impl KeyQueue {
+    pub const fn new() -> Self {
+        Self {
+            slots: [const { UnsafeCell::new(Key::Enter) }; QUEUE_SIZE],
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
+        }
+    }
+
+    /// Appends `key`; if the queue is full, drops it and returns `false`. Never blocks.
+    /// Producer side only.
+    pub fn push(&self, key: Key) -> bool {
+        let tail = self.tail.load(Ordering::Relaxed); // only this side writes it
+        if tail.wrapping_sub(self.head.load(Ordering::Acquire)) == QUEUE_SIZE {
+            return false;
+        }
+        // SAFETY: the slot is free (the Acquire load of `head` saw the consumer move past
+        // it) and stays the producer's until the Release store of `tail` below.
+        unsafe { *self.slots[tail % QUEUE_SIZE].get() = key };
+        self.tail.store(tail.wrapping_add(1), Ordering::Release);
+        true
+    }
+
+    /// Takes the oldest key, or `None` if the queue is empty. Consumer side only.
+    pub fn pop(&self) -> Option<Key> {
+        let head = self.head.load(Ordering::Relaxed); // only this side writes it
+        if self.tail.load(Ordering::Acquire) == head {
+            return None;
+        }
+        // SAFETY: the Acquire load of `tail` saw the producer publish this slot, and it
+        // won't write it again until the Release store of `head` below frees it.
+        let key = unsafe { *self.slots[head % QUEUE_SIZE].get() };
+        self.head.store(head.wrapping_add(1), Ordering::Release);
+        Some(key)
+    }
+}
+
+/// The driver's state: [`poll`], the producer, owns `decoder` and pushes to `keys`;
+/// [`next_key`], the consumer, pops.
+struct Keyboard {
+    decoder: UnsafeCell<Decoder>,
+    keys: KeyQueue,
+}
+
+// SAFETY: only `poll` touches `decoder` or pushes, only `next_key` pops, and neither runs
+// from two contexts at once: today there is one context (one CPU, interrupts off, no IDT);
+// in KFS-4 the code enabling interrupts must make IRQ1 `poll`'s only caller and the kmain
+// loop `next_key`'s. So the decoder has one user and the queue one producer and one
+// consumer: a slot belongs to the producer from the consumer's Release store of `head`
+// that frees it to the producer's Release store of `tail` that publishes it, and to the
+// consumer from there on; each side Acquire-loads the other's index before touching one.
+unsafe impl Sync for Keyboard {}
+
+static KEYBOARD: Keyboard = Keyboard {
+    decoder: UnsafeCell::new(Decoder::new(&US_QWERTY)),
+    keys: KeyQueue::new(),
+};
+
+/// The producer: reads a waiting byte from the PS/2 controller, if any, and pushes the key
+/// it completes. Takes no lock and prints nothing, so IRQ1 can call it (KFS-4); a key that
+/// finds the queue full is dropped. Never blocks. Its one caller is the kmain loop until
+/// KFS-4, IRQ1 after (see `Keyboard`).
+pub fn poll() {
     // SAFETY: 0x64 is the PS/2 controller's status port; reading it has no side effect.
     let status = unsafe { inb(STATUS_PORT) };
     if status & OUTPUT_FULL == 0 {
-        return None;
+        return;
     }
     // SAFETY: the status says a byte is waiting on the PS/2 data port; reading it consumes it.
     let byte = unsafe { inb(DATA_PORT) };
     // Mouse packets share the data port; they are no scancodes.
     if status & FROM_AUX != 0 {
-        return None;
+        return;
     }
-    DECODER.lock().feed(byte)
+    // SAFETY: `poll` is the decoder's only user and never runs in two contexts at once
+    // (see `Keyboard`), so this is the only reference to it.
+    let decoder = unsafe { &mut *KEYBOARD.decoder.get() };
+    if let Some(key) = decoder.feed(byte) {
+        KEYBOARD.keys.push(key);
+    }
+}
+
+/// The oldest key [`poll`] queued, or `None` if there is none. Never blocks.
+pub fn next_key() -> Option<Key> {
+    KEYBOARD.keys.pop()
 }
 
 #[cfg(test)]
@@ -233,4 +323,54 @@ fn f12_is_function_12_on_press_only() {
 fn an_extended_shift_does_not_latch_shift() {
     let keys = feed_all(&[0xE0, 0x2A, 0x1E]);
     assert_eq!(keys[2], Some(Key::Char('a')));
+}
+
+#[test_case]
+fn the_queue_is_fifo() {
+    let queue = KeyQueue::new();
+    for c in ['a', 'b', 'c'] {
+        assert!(queue.push(Key::Char(c)));
+    }
+    assert_eq!(queue.pop(), Some(Key::Char('a')));
+    assert_eq!(queue.pop(), Some(Key::Char('b')));
+    assert_eq!(queue.pop(), Some(Key::Char('c')));
+}
+
+#[test_case]
+fn an_empty_queue_pops_none() {
+    let queue = KeyQueue::new();
+    assert_eq!(queue.pop(), None);
+    queue.push(Key::Enter);
+    queue.pop();
+    assert_eq!(queue.pop(), None);
+}
+
+#[test_case]
+fn a_full_queue_drops_the_new_key() {
+    let queue = KeyQueue::new();
+    for n in 0..QUEUE_SIZE as u8 {
+        assert!(queue.push(Key::Function(n)));
+    }
+    assert!(!queue.push(Key::Enter));
+    for n in 0..QUEUE_SIZE as u8 {
+        assert_eq!(queue.pop(), Some(Key::Function(n)));
+    }
+    assert_eq!(queue.pop(), None);
+}
+
+#[test_case]
+fn the_queue_wraps_around_its_slots() {
+    let queue = KeyQueue::new();
+    // Three keys in flight while 40 go through, so both indexes pass the end several times.
+    for n in 0..3 {
+        queue.push(Key::Function(n));
+    }
+    for n in 3..43 {
+        assert!(queue.push(Key::Function(n)));
+        assert_eq!(queue.pop(), Some(Key::Function(n - 3)));
+    }
+    for n in 40..43 {
+        assert_eq!(queue.pop(), Some(Key::Function(n)));
+    }
+    assert_eq!(queue.pop(), None);
 }

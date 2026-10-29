@@ -45,12 +45,14 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     banner::show();
     let mut shell = Shell::new();
     shell.prompt_once();
-    // Until interrupts exist (KFS-4), poll the keyboard and act on what is typed.
+    // Until interrupts exist (KFS-4), the loop is the keyboard's producer too: it polls,
+    // then acts on every queued key. KFS-4 moves `poll` to IRQ1 and waits with `hlt`.
     loop {
-        match drivers::keyboard::next_key() {
-            Some(key) => dispatch(&mut shell, key),
-            None => core::hint::spin_loop(),
+        drivers::keyboard::poll();
+        while let Some(key) = drivers::keyboard::next_key() {
+            dispatch(&mut shell, key);
         }
+        core::hint::spin_loop();
     }
 }
 
@@ -96,6 +98,28 @@ fn f12_prints_the_stack_dump_and_trace_then_the_prompt() {
     let (row, col) = hardware_cursor();
     assert_eq!(col, 5);
     assert!((0..col).map(|col| read_at(row, col).byte).eq(*b"kfs> "));
+}
+
+#[test_case]
+fn queued_keys_reach_the_shell_through_dispatch() {
+    use drivers::keyboard::KeyQueue;
+    use drivers::vga::{hardware_cursor, read_at};
+    let queue = KeyQueue::new();
+    let mut shell = Shell::new();
+    for key in [Key::Function(2), Key::Enter] {
+        queue.push(key);
+    }
+    for c in "clear".chars() {
+        queue.push(Key::Char(c));
+    }
+    queue.push(Key::Enter);
+    while let Some(key) = queue.pop() {
+        dispatch(&mut shell, key);
+    }
+    // `clear` ran on Terminal 2: only a fresh prompt is left, at the top.
+    assert_eq!(hardware_cursor(), (0, 5));
+    assert!((0..5).map(|col| read_at(0, col).byte).eq(*b"kfs> "));
+    dispatch(&mut shell, Key::Function(1));
 }
 
 #[cfg(not(test))]
