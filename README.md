@@ -35,7 +35,7 @@ Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it 
 
 ## Shell
 
-Each Terminal runs a small debug Shell: type a command after the `kfs> ` prompt and press Enter. `help` lists the commands: `help`, `clear` (clears the Terminal), `reboot` and `halt` (stops the CPU).
+Each Terminal runs a small debug Shell: type a command after the `kfs> ` prompt and press Enter. `help` lists the commands: `help`, `clear` (clears the Terminal), `reboot`, `halt` (stops the CPU), `stack` (the same dump and trace as F12) and `gdt` (the GDTR and each GDT descriptor, decoded).
 
 ## Download the ISO
 

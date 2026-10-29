@@ -7,6 +7,7 @@ use core::fmt::{self, Write as _};
 
 use crate::arch::x86;
 use crate::drivers::keyboard::Key;
+use crate::stack;
 use crate::terminal::{self, Writer};
 
 /// Characters a line holds at most: with the prompt, one VGA buffer row.
@@ -101,7 +102,52 @@ pub static COMMANDS: &[Command] = &[
         help: "stop the CPU",
         run: |_, _| x86::halt_forever(),
     },
+    Command {
+        name: "stack",
+        help: "dump and trace the Kernel stack, as F12 does",
+        run: |_, out| {
+            let _ = stack::dump(out).and_then(|()| stack::trace(out));
+        },
+    },
+    Command {
+        name: "gdt",
+        help: "show the GDTR and each GDT descriptor",
+        run: |_, out| {
+            let _ = gdt(out);
+        },
+    },
 ];
+
+/// Writes the GDTR, then one line per descriptor of the live GDT, decoded:
+/// `1 0x08 base=0x00000000 limit=0xfffff G=4K DPL=0 code r-x`.
+fn gdt(out: &mut dyn fmt::Write) -> fmt::Result {
+    let x86::gdt::Gdtr { limit, base } = x86::gdt::sgdt();
+    writeln!(out, "GDTR base={base:#010x} limit={limit:#06x}")?;
+    for (index, d) in x86::gdt::entries().enumerate() {
+        let access = d.access();
+        // Access byte: S(4) tells code/data from system; E(3) code from data; RW(1) is
+        // readable for code, writable for data.
+        let (kind, rights) = match (
+            access & 1 << 4 != 0,
+            access & 1 << 3 != 0,
+            access & 1 << 1 != 0,
+        ) {
+            (false, _, _) => ("system", "---"),
+            (true, true, readable) => ("code", if readable { "r-x" } else { "--x" }),
+            (true, false, writable) => ("data", if writable { "rw-" } else { "r--" }),
+        };
+        writeln!(
+            out,
+            "{index} {:#04x} base={:#010x} limit={:#07x} G={} DPL={} {kind} {rights}",
+            index << 3 | usize::from(d.dpl()), // as exported: RPL = DPL
+            d.base(),
+            d.limit(),
+            if d.flags() & 1 << 3 != 0 { "4K" } else { "1B" },
+            d.dpl(),
+        )?;
+    }
+    Ok(())
+}
 
 /// Runs `line`: an empty one does nothing, an unknown command name is reported on `out`.
 pub fn run(line: &str, out: &mut dyn fmt::Write) {
@@ -229,8 +275,8 @@ fn non_editing_keys_and_non_ascii_characters_are_ignored() {
 }
 
 #[test_case]
-fn the_command_table_has_the_core_commands_once_each() {
-    for name in ["help", "clear", "reboot", "halt"] {
+fn the_command_table_has_every_command_once() {
+    for name in ["help", "clear", "reboot", "halt", "stack", "gdt"] {
         let rows = COMMANDS.iter().filter(|c| c.name == name).count();
         assert_eq!(rows, 1, "{name}");
     }
@@ -254,6 +300,44 @@ fn spaces_around_a_command_are_trimmed() {
     let mut out = Buffer::<512>::default();
     run("   help  extra args  ", &mut out);
     assert!(out.as_str().starts_with("help"));
+}
+
+#[test_case]
+fn gdt_shows_the_gdtr_and_each_descriptor_decoded() {
+    let mut out = Buffer::<1024>::default();
+    run("gdt", &mut out);
+    let expected = [
+        "GDTR base=0x00000800 limit=0x0037",
+        "0 0x00 base=0x00000000 limit=0x00000 G=1B DPL=0 system ---",
+        "1 0x08 base=0x00000000 limit=0xfffff G=4K DPL=0 code r-x",
+        "2 0x10 base=0x00000000 limit=0xfffff G=4K DPL=0 data rw-",
+        "3 0x18 base=0x00000000 limit=0xfffff G=4K DPL=0 data rw-",
+        "4 0x23 base=0x00000000 limit=0xfffff G=4K DPL=3 code r-x",
+        "5 0x2b base=0x00000000 limit=0xfffff G=4K DPL=3 data rw-",
+        "6 0x33 base=0x00000000 limit=0xfffff G=4K DPL=3 data rw-",
+    ];
+    assert!(out.as_str().lines().eq(expected));
+    // The selectors shown are the exported ones.
+    use x86::gdt::{KERNEL_CODE, KERNEL_DATA, KERNEL_STACK, USER_CODE, USER_DATA, USER_STACK};
+    for (line, selector) in expected[2..].iter().zip([
+        KERNEL_CODE,
+        KERNEL_DATA,
+        KERNEL_STACK,
+        USER_CODE,
+        USER_DATA,
+        USER_STACK,
+    ]) {
+        assert_eq!(u16::from_str_radix(&line[4..6], 16), Ok(selector));
+    }
+}
+
+#[test_case]
+fn stack_prints_the_dump_then_the_trace() {
+    let mut out = Buffer::<2048>::default();
+    run("stack", &mut out);
+    let text = out.as_str();
+    assert!(text.starts_with("ESP 0x"));
+    assert!(text.lines().any(|line| line.starts_with("#0 ret=0x")));
 }
 
 #[test_case]

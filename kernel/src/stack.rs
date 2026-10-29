@@ -11,7 +11,7 @@ const ROW_WORDS: usize = 4;
 const ROW_BYTES: usize = ROW_WORDS * size_of::<u32>();
 
 /// Frames traced at most, so a corrupted chain can't loop.
-const MAX_FRAMES: usize = 8;
+const MAX_FRAMES: usize = 12;
 
 /// Rows dumped at most, nearest ESP first: with a blank line before it, the header, the
 /// skipped line and a full trace, F12's output fits the VGA buffer and leaves the
@@ -160,9 +160,9 @@ mod tests {
         format(&mut out, &words, start, start..top, start, 0).unwrap();
         assert_eq!(out.as_str().lines().count(), 1 + MAX_ROWS + 1);
         let mut lines = out.as_str().lines().skip(MAX_ROWS);
-        // 13 rows shown: the last at 0x00100000 + 12 * 16; the top is 16 rows up.
-        assert!(lines.next().unwrap().starts_with("0x001000c0: "));
-        assert_eq!(lines.next(), Some("... 3 more rows up to 0x00100100"));
+        // 9 rows shown: the last at 0x00100000 + 8 * 16; the top is 12 rows up.
+        assert!(lines.next().unwrap().starts_with("0x00100080: "));
+        assert_eq!(lines.next(), Some("... 3 more rows up to 0x001000c0"));
     }
 
     #[test_case]

@@ -69,7 +69,6 @@ const KERNEL_START: u32 = 0x10_0000;
 #[repr(transparent)]
 pub struct Descriptor(u64);
 
-#[cfg_attr(not(test), allow(dead_code))] // the accessors serve the Shell's `gdt` command
 impl Descriptor {
     const NULL: Self = Self(0);
 
@@ -180,7 +179,6 @@ pub fn init(multiboot_info: u32) -> Result<(), &'static str> {
 }
 
 /// Reads the GDTR.
-#[cfg_attr(not(test), allow(dead_code))] // for the Shell's `gdt` command (#27)
 pub fn sgdt() -> Gdtr {
     let mut gdtr = Gdtr { limit: 0, base: 0 };
     // SAFETY: `sgdt` only stores the GDTR into `gdtr`.
@@ -189,7 +187,6 @@ pub fn sgdt() -> Gdtr {
 }
 
 /// The descriptors of the table the CPU uses now, read through the GDTR.
-#[cfg_attr(not(test), allow(dead_code))] // for the Shell's `gdt` command (#27)
 pub fn entries() -> impl Iterator<Item = Descriptor> {
     let Gdtr { limit, base } = sgdt();
     let table = base as *const Descriptor;
