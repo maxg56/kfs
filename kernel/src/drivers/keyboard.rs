@@ -23,7 +23,7 @@ pub enum Key {
     Backspace,
     PageUp,
     PageDown,
-    /// F1 to F4, as 1 to 4.
+    /// F1 to F4 and F12, by number.
     Function(u8),
 }
 
@@ -36,6 +36,7 @@ const ENTER: u8 = 0x1C;
 const BACKSPACE: u8 = 0x0E;
 const F1: u8 = 0x3B;
 const F4: u8 = 0x3E;
+const F12: u8 = 0x58;
 const PAGE_UP: u8 = 0x49;
 const PAGE_DOWN: u8 = 0x51;
 
@@ -104,6 +105,7 @@ impl Decoder {
             ENTER => return Some(Key::Enter),
             BACKSPACE => return Some(Key::Backspace),
             F1..=F4 => return Some(Key::Function(code - F1 + 1)),
+            F12 => return Some(Key::Function(12)),
             _ => {
                 return self
                     .layout
@@ -182,7 +184,7 @@ fn every_table_entry_is_printable_ascii_or_unused() {
 
 #[test_case]
 fn releases_and_unknown_scancodes_produce_nothing() {
-    let keys = feed_all(&[0x9E, 0x01, 0x58, 0x3A]);
+    let keys = feed_all(&[0x9E, 0x01, 0x57, 0x3A]);
     assert_eq!(keys[..4], [None; 4]);
 }
 
@@ -219,6 +221,12 @@ fn function_keys_f1_to_f4() {
             None
         ]
     );
+}
+
+#[test_case]
+fn f12_is_function_12_on_press_only() {
+    let keys = feed_all(&[0x58, 0xD8]);
+    assert_eq!(keys[..2], [Some(Key::Function(12)), None]);
 }
 
 #[test_case]

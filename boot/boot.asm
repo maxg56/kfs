@@ -13,7 +13,8 @@ align 4
     dd MB_CHECKSUM
 
 section .bss
-align 16
+align 16                                   ; the ABI's stack alignment, and the stack dump's 16-byte rows
+global stack_bottom, stack_top             ; the Kernel's stack bounds, read by arch::x86::stack_bounds
 stack_bottom:
     resb STACK_SIZE
 stack_top:

@@ -8,12 +8,15 @@ mod arch;
 mod banner;
 mod drivers;
 mod panic;
+mod stack;
 mod sync;
 mod terminal;
 #[cfg(test)]
 mod testing;
 
 use core::panic::PanicInfo;
+
+use drivers::keyboard::Key;
 
 /// The value a Multiboot (v1) loader leaves in EAX when it hands over control.
 const MULTIBOOT_BOOTLOADER_MAGIC: u32 = 0x2BAD_B002;
@@ -38,10 +41,10 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     test_main();
 
     banner::show();
-    // Until interrupts exist (KFS-4), poll the keyboard and echo what is typed.
+    // Until interrupts exist (KFS-4), poll the keyboard and act on what is typed.
     loop {
         match drivers::keyboard::next_key() {
-            Some(key) => terminal::echo(key),
+            Some(key) => dispatch(key),
             None => core::hint::spin_loop(),
         }
     }
@@ -55,6 +58,30 @@ fn refuse(reason: &str) -> ! {
     testing::abort(reason);
     #[cfg(not(test))]
     arch::x86::halt_forever();
+}
+
+/// Acts on a key press: F12 dumps the Kernel stack, every other key goes to
+/// [`terminal::echo`]. Runs with no lock held, so what it calls may print.
+fn dispatch(key: Key) {
+    match key {
+        Key::Function(12) => {
+            // On a fresh line, so the dump fits the VGA buffer; a Terminal never fails a write.
+            use core::fmt::Write as _;
+            let mut out = terminal::Writer;
+            let _ = out.write_str("\n").and_then(|()| stack::dump(&mut out));
+        }
+        _ => terminal::echo(key),
+    }
+}
+
+#[test_case]
+fn f12_prints_the_stack_dump_and_returns() {
+    use drivers::vga::{HEIGHT, read_at};
+    dispatch(Key::Function(12)); // a deadlock would hang here until KFS_TEST_TIMEOUT
+    let header = b"ESP 0x";
+    let dumped =
+        (0..HEIGHT).any(|row| (0..header.len()).all(|col| read_at(row, col).byte == header[col]));
+    assert!(dumped, "no dump header on the VGA buffer");
 }
 
 #[cfg(not(test))]

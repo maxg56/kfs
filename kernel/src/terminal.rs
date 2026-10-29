@@ -331,6 +331,26 @@ pub fn _print(args: fmt::Arguments) {
     terminal.show();
 }
 
+/// Writes to the Active Terminal, taking the Terminals' lock for each `write_str` only:
+/// whatever produces the text runs without the lock held, so it may print or lock
+/// anything itself. The VGA buffer shows the result when the `Writer` is dropped, so a
+/// long output is drawn once rather than once per piece: drop it before waiting for
+/// input, and never while holding the lock (that would spin forever).
+pub struct Writer;
+
+impl fmt::Write for Writer {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        TERMINALS.lock().active().print(s);
+        Ok(())
+    }
+}
+
+impl Drop for Writer {
+    fn drop(&mut self) {
+        TERMINALS.lock().active().show();
+    }
+}
+
 /// Makes Terminal 1 the Active Terminal, so a panic is always found in the same place,
 /// and prints `args` in red on a line of its own of it, even if the lock is held.
 /// Then shows it on the VGA buffer.

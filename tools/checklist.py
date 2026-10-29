@@ -84,6 +84,11 @@ def steps(m):
     yield "f5-f1", "unchanged: F5 doesn't exist, F1 is already active"
     m.keys("f2")
     yield "f2-again", 'Terminal 2 kept "deux"'
+    m.keys("f12")
+    yield "f12", ('"ESP 0x... EBP 0x... stack 0x...-0x..., N bytes used", then rows "0x...: " of four 8-digit hex '
+                  'words, addresses 16 bytes apart, "--------" for words below ESP; "<- EBP" on the row holding EBP '
+                  'if it is among them; the last row ends with 2badb002 and the Multiboot info address, kmain\'s '
+                  'arguments (or "... N more rows up to 0x..." if the stack is longer than the rows shown)')
 
 
 def main():

@@ -25,6 +25,14 @@ sudo pacman -S --needed rustup nasm grub xorriso mtools qemu-system-x86 gdb
 
 Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it only flagged SIMD intrinsics in `core` requesting `sse` on our soft-float target, which the Kernel never uses. Re-enable it there when bumping the nightly.
 
+## Keys
+
+| Key         | What it does                                                      |
+| ----------- | ----------------------------------------------------------------- |
+| F1-F4       | Makes that Terminal the Active Terminal                           |
+| PgUp / PgDn | Scrolls the Active Terminal through its Scrollback                |
+| F12         | Prints a hex dump of the Kernel stack, from ESP up to its top     |
+
 ## Download the ISO
 
 CI (`.github/workflows/ci.yml`) runs `make test` and `make` on every push and pull request. Each finished Milestone is tagged (`kfs-1`, `kfs-2`...) and gets a release-profile `kfs.iso` on the [Releases](../../releases) page, with `kfs.iso.sha256` next to it.
