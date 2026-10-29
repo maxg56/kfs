@@ -32,6 +32,10 @@ Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it 
 | F1-F4       | Makes that Terminal the Active Terminal                            |
 | PgUp / PgDn | Scrolls the Active Terminal through its Scrollback                 |
 | F12         | Prints a hex dump of the Kernel stack, then its frames (EBP chain) |
+| Left / Right, Home / End | Moves the cursor in the Shell line                    |
+| Backspace / Delete | Erases the character before / under the cursor              |
+| Up / Down   | Recalls the previous / next line of the Terminal's Command history |
+| Tab         | Completes the command name before the cursor, or lists the candidates |
 
 ## Shell
 

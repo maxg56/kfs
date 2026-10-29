@@ -126,6 +126,11 @@ pub fn run(line: &str, out: &mut dyn fmt::Write) {
     };
 }
 
+/// Every command's name, for Tab completion.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    COMMANDS.iter().map(|command| command.name)
+}
+
 #[cfg(test)]
 use crate::testing::Buffer;
 

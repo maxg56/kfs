@@ -61,8 +61,9 @@ def steps(m):
     yield "keys", ('"kfs> a A 1 ! - _ [ { ; :", "unknown command: a", "kfs> a", "unknown command: a", then "kfs> " '
                    '(the Backspace after Enter did not erase the prompt)')
     m.type("x" * 80); m.keys("backspace"); m.type("y"); m.keys("ret", "backspace"); m.type("z"); m.keys("ret")
-    yield "wrap", ('"kfs> ", 74 "x" and "y" filling one row (the last 5 "x" were ignored), "unknown command: x...xy" '
-                   'over the next two, then "kfs> z", "unknown command: z" and "kfs> ": no blank line')
+    yield "wrap", ('"kfs> ", 73 "x" and "y" filling the row but its last column (the last 6 "x" were ignored), '
+                   '"unknown command: x...xy" over the next two, then "kfs> z", "unknown command: z" and "kfs> ": '
+                   'no blank line')
     for i in range(7):  # two lines each, just enough to push the banner off the top
         m.type(f"l{i:02d}"); m.keys("ret")
     yield "scroll", '"unknown command: l06" on the second-to-last row; "kfs> " on the bottom one'
@@ -113,9 +114,19 @@ def steps(m):
     m.type("echo a  b"); m.keys("ret")
     yield "echo", '"kfs> echo a  b" (two spaces), then "a b" (one space); then "kfs> "'
     m.type("color yellow blue"); m.keys("ret"); m.type("echo hi"); m.keys("ret")
-    yield "color", ('"kfs> color yellow blue" in light grey on black; the next "kfs> echo hi" in yellow on blue '
-                    '(the rest of that row stays black), then "hi" and "kfs> " in yellow on rows blue to their end')
-    m.type("reboot"); m.keys("ret")
+    yield "color", ('"kfs> color yellow blue" in light grey on black; then "kfs> echo hi", "hi" and "kfs> " in '
+                    'yellow on blue, each row blue to its end (the input row is rewritten in the new colours)')
+    m.keys("f4"); m.type("hlp"); m.keys("left", "left"); m.type("e")
+    yield "edit", 'Terminal 4: "kfs> help", the cursor under the "l"'
+    m.keys("ret"); m.type("gdt"); m.keys("ret"); m.type("dr"); m.keys("up", "up")
+    yield "up", 'after the help and gdt output, "kfs> help" on the last line: two Up recalled the older command'
+    m.keys("down", "down")
+    yield "down", '"kfs> dr" on the last line, the cursor after it: the line being typed is back'
+    m.keys("backspace", "backspace"); m.type("he"); m.keys("tab")
+    yield "tab", '"kfs> help " on the last line, the cursor after the space'
+    m.keys(*["backspace"] * 5); m.type("h"); m.keys("tab")
+    yield "tab-list", '"kfs> h", then "help  halt" on the next row, then "kfs> h" again, the cursor after the "h"'
+    m.keys("backspace"); m.type("reboot"); m.keys("ret")
     time.sleep(3)  # the machine restarts: BIOS, GRUB, then the Kernel
     yield "reboot", "same as boot: the Kernel booted again"
     m.type("halt"); m.keys("ret"); m.type("x")

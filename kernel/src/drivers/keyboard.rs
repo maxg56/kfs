@@ -24,24 +24,41 @@ pub enum Key {
     Char(char),
     Enter,
     Backspace,
+    Tab,
+    Delete,
+    Left,
+    Right,
+    Up,
+    Down,
+    Home,
+    End,
     PageUp,
     PageDown,
     /// F1 to F4 and F12, by number.
     Function(u8),
 }
 
-/// The scancode prefix of extended keys such as PgUp and PgDn.
+/// The scancode prefix of extended keys such as PgUp, PgDn and the arrows; without it,
+/// the same codes are the numeric keypad's, which types nothing.
 const EXTENDED: u8 = 0xE0;
 const RELEASE_BIT: u8 = 0x80;
 const LEFT_SHIFT: u8 = 0x2A;
 const RIGHT_SHIFT: u8 = 0x36;
 const ENTER: u8 = 0x1C;
 const BACKSPACE: u8 = 0x0E;
+const TAB: u8 = 0x0F;
 const F1: u8 = 0x3B;
 const F4: u8 = 0x3E;
 const F12: u8 = 0x58;
 const PAGE_UP: u8 = 0x49;
 const PAGE_DOWN: u8 = 0x51;
+const HOME: u8 = 0x47;
+const UP: u8 = 0x48;
+const LEFT: u8 = 0x4B;
+const RIGHT: u8 = 0x4D;
+const END: u8 = 0x4F;
+const DOWN: u8 = 0x50;
+const DELETE: u8 = 0x53;
 
 /// A layout: for each scancode below its length, the character without and with Shift,
 /// or 0 for a key that types none. A new layout (e.g. AZERTY) is another pair of tables.
@@ -95,9 +112,19 @@ impl Decoder {
         let code = scancode & !RELEASE_BIT;
         if extended {
             // Extended keys never touch Shift: the `E0 2A` of some keys is not Shift.
-            return match (released, code) {
-                (false, PAGE_UP) => Some(Key::PageUp),
-                (false, PAGE_DOWN) => Some(Key::PageDown),
+            if released {
+                return None;
+            }
+            return match code {
+                PAGE_UP => Some(Key::PageUp),
+                PAGE_DOWN => Some(Key::PageDown),
+                HOME => Some(Key::Home),
+                UP => Some(Key::Up),
+                LEFT => Some(Key::Left),
+                RIGHT => Some(Key::Right),
+                END => Some(Key::End),
+                DOWN => Some(Key::Down),
+                DELETE => Some(Key::Delete),
                 _ => None,
             };
         }
@@ -107,6 +134,7 @@ impl Decoder {
             _ if released => {}
             ENTER => return Some(Key::Enter),
             BACKSPACE => return Some(Key::Backspace),
+            TAB => return Some(Key::Tab),
             F1..=F4 => return Some(Key::Function(code - F1 + 1)),
             F12 => return Some(Key::Function(12)),
             _ => {
@@ -373,4 +401,39 @@ fn the_queue_wraps_around_its_slots() {
         assert_eq!(queue.pop(), Some(Key::Function(n)));
     }
     assert_eq!(queue.pop(), None);
+}
+
+#[test_case]
+fn editing_keys_need_the_extended_prefix_and_report_presses_only() {
+    let keys = feed_all(&[0xE0, 0x4B, 0xE0, 0x4D, 0xE0, 0x48, 0xE0, 0x50]);
+    assert_eq!(
+        keys,
+        [
+            None,
+            Some(Key::Left),
+            None,
+            Some(Key::Right),
+            None,
+            Some(Key::Up),
+            None,
+            Some(Key::Down)
+        ]
+    );
+    let keys = feed_all(&[0xE0, 0x47, 0xE0, 0x4F, 0xE0, 0x53, 0xE0, 0xCB]);
+    assert_eq!(keys[1], Some(Key::Home));
+    assert_eq!(keys[3], Some(Key::End));
+    assert_eq!(keys[5], Some(Key::Delete));
+    assert_eq!(keys[7], None); // Left released
+}
+
+#[test_case]
+fn keypad_codes_without_the_prefix_produce_nothing() {
+    let keys = feed_all(&[0x4B, 0x4D, 0x48, 0x50, 0x47, 0x4F, 0x53]);
+    assert_eq!(keys, [None; 8]);
+}
+
+#[test_case]
+fn tab_translates_on_press_only() {
+    let keys = feed_all(&[0x0F, 0x8F]);
+    assert_eq!(keys[..2], [Some(Key::Tab), None]);
 }

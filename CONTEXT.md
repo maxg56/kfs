@@ -48,6 +48,10 @@ _Avoid_: History, backlog
 The Kernel's debug command interpreter: it reads a line typed after the `kfs> ` prompt on the Active Terminal, runs the built-in command it names and writes the result back; each Terminal has its own pending line. Distinct from the Terminal itself.
 _Avoid_: Terminal, console, prompt
 
+**Command history**:
+The last lines a Terminal's Shell ran, recalled with Up and Down. Not the Scrollback, which keeps output.
+_Avoid_: History (alone), log
+
 ### Project
 
 **Milestone**:

@@ -219,7 +219,7 @@ impl Terminal {
     }
 
     /// Reacts to a key as typing would: characters and Enter print, Backspace erases,
-    /// PgUp and PgDn scroll the view. Other keys do nothing yet.
+    /// PgUp and PgDn scroll the view. Other keys do nothing.
     pub fn echo(&mut self, key: Key) {
         // Typing first returns the view to the bottom.
         match key {
@@ -237,8 +237,23 @@ impl Terminal {
             }
             Key::PageUp => self.page_up(),
             Key::PageDown => self.page_down(),
-            Key::Function(_) => {}
+            _ => {}
         }
+    }
+
+    /// Writes `text` on the cursor's line from column `from_col`, blanks the rest of the
+    /// line and puts the cursor `cursor` characters into `text`. The text must end before
+    /// the last column, so nothing wraps; the view returns to the bottom.
+    pub fn rewrite_input(&mut self, from_col: usize, text: &str, cursor: usize) {
+        self.view = 0;
+        self.wrapped = false;
+        let mut text = text.chars();
+        let color = self.color;
+        for cell in &mut self.lines[self.newest][from_col.min(WIDTH)..] {
+            let byte = text.next().map_or(b' ', to_vga_byte);
+            *cell = Cell { byte, color };
+        }
+        self.col = (from_col + cursor).min(WIDTH - 1);
     }
 
     /// Draws the Terminal's view onto the VGA buffer and puts the hardware cursor at its
@@ -321,6 +336,7 @@ pub fn set_color(color: ColorCode) {
 }
 
 /// Index of the Active Terminal, from 0.
+#[cfg(test)]
 pub fn active() -> usize {
     TERMINALS.lock().active
 }
@@ -335,18 +351,39 @@ pub fn clear() {
 
 /// Reacts to a key press: F1 to F`COUNT` make that Terminal the Active Terminal (the
 /// others, and the Active Terminal's own key, do nothing); any other key is echoed
-/// onto the Active Terminal, which is then shown on the VGA buffer.
-pub fn echo(key: Key) {
+/// onto the Active Terminal, which is then shown on the VGA buffer. Returns the Active
+/// Terminal's index afterwards.
+pub fn echo(key: Key) -> usize {
     let mut terminals = TERMINALS.lock();
     if let Key::Function(n) = key {
         let n = usize::from(n);
         if (1..=COUNT).contains(&n) && n - 1 != terminals.active {
             terminals.switch_to(n - 1);
         }
-        return;
+    } else {
+        let terminal = terminals.active();
+        terminal.echo(key);
+        terminal.show();
     }
+    terminals.active
+}
+
+/// Starts a new line on the Active Terminal unless its cursor already starts one.
+pub fn fresh_line() {
+    let mut terminals = TERMINALS.lock();
     let terminal = terminals.active();
-    terminal.echo(key);
+    if terminal.cursor().1 != 0 {
+        terminal.print("\n");
+        terminal.show();
+    }
+}
+
+/// Rewrites the Active Terminal's input (see [`Terminal::rewrite_input`]) and shows it
+/// on the VGA buffer, under one lock.
+pub fn rewrite_input(from_col: usize, text: &str, cursor: usize) {
+    let mut terminals = TERMINALS.lock();
+    let terminal = terminals.active();
+    terminal.rewrite_input(from_col, text, cursor);
     terminal.show();
 }
 
@@ -677,6 +714,36 @@ fn echo_prints_characters_and_handles_enter_and_backspace() {
     assert_eq!(terminal.char_at(0, 2), b' ');
     assert_eq!(terminal.char_at(1, 0), b'x');
     assert_eq!(terminal.cursor(), (1, 1));
+}
+
+#[test_case]
+fn rewrite_input_replaces_the_rest_of_the_line_and_places_the_cursor() {
+    let mut terminal = Terminal::new();
+    terminal.print("> a long line typed before");
+    terminal.rewrite_input(2, "abc", 1);
+    assert_eq!(terminal.char_at(0, 1), b' ');
+    assert_eq!(terminal.char_at(0, 2), b'a');
+    assert_eq!(terminal.char_at(0, 4), b'c');
+    assert_eq!(terminal.char_at(0, 5), b' ');
+    assert_eq!(terminal.char_at(0, WIDTH - 1), b' ');
+    assert_eq!(terminal.cursor(), (0, 3));
+    terminal.print("\n"); // ends the line normally
+    assert_eq!(terminal.cursor(), (1, 0));
+}
+
+#[test_case]
+fn rewrite_input_returns_the_view_and_the_hardware_cursor_to_the_input() {
+    for _ in 0..30 {
+        kprintln!("filler");
+    }
+    echo(Key::PageUp);
+    rewrite_input(0, "xyz", 3);
+    let (row, col) = TERMINALS.lock().active().cursor();
+    assert_eq!(vga::hardware_cursor(), (row, 3));
+    assert_eq!(col, 3);
+    assert!(vga::cursor_visible());
+    assert_eq!(&vga_bytes_of_row(row)[..4], b"xyz ");
+    kprintln!();
 }
 
 /// Prints `n` lines, line `i` starting with byte `i + 11` (never `\n`), for `n` up to 245.
