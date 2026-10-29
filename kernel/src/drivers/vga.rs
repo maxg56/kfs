@@ -50,6 +50,41 @@ pub enum Color {
     White = 15,
 }
 
+impl Color {
+    /// Every colour in palette order, with its kebab-case name.
+    const NAMES: [(Self, &'static str); 16] = [
+        (Self::Black, "black"),
+        (Self::Blue, "blue"),
+        (Self::Green, "green"),
+        (Self::Cyan, "cyan"),
+        (Self::Red, "red"),
+        (Self::Magenta, "magenta"),
+        (Self::Brown, "brown"),
+        (Self::LightGrey, "light-grey"),
+        (Self::DarkGrey, "dark-grey"),
+        (Self::LightBlue, "light-blue"),
+        (Self::LightGreen, "light-green"),
+        (Self::LightCyan, "light-cyan"),
+        (Self::LightRed, "light-red"),
+        (Self::LightMagenta, "light-magenta"),
+        (Self::Yellow, "yellow"),
+        (Self::White, "white"),
+    ];
+
+    /// The colour numbered `index` in the palette, 0 to 15.
+    pub fn from_index(index: u32) -> Option<Self> {
+        Self::NAMES.get(index as usize).map(|&(color, _)| color)
+    }
+
+    /// The colour named `name` in kebab-case, e.g. `light-grey`.
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::NAMES
+            .iter()
+            .find(|&&(_, n)| n == name)
+            .map(|&(color, _)| color)
+    }
+}
+
 /// A foreground and background colour, packed as the VGA buffer stores them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ColorCode(u8);
@@ -206,6 +241,24 @@ fn a_color_code_packs_background_high_and_foreground_low() {
     assert_eq!(ColorCode::new(Color::Yellow, Color::Blue).0, 0x1E);
     assert_eq!(ColorCode::new(Color::Black, Color::White).0, 0xF0);
     assert_eq!(ColorCode::DEFAULT.0, 0x07);
+}
+
+#[test_case]
+fn a_color_is_found_by_its_index_or_its_name() {
+    for index in 0..16 {
+        let color = Color::from_index(index).unwrap();
+        assert_eq!(color as u32, index);
+        assert_eq!(
+            Color::from_name(Color::NAMES[index as usize].1),
+            Some(color)
+        );
+    }
+    assert_eq!(Color::from_index(16), None);
+    assert_eq!(Color::from_name("light-grey"), Some(Color::LightGrey));
+    assert_eq!(Color::from_name("yellow"), Some(Color::Yellow));
+    for name in ["", "LightGrey", "Yellow", "light grey", "grey"] {
+        assert_eq!(Color::from_name(name), None, "{name}");
+    }
 }
 
 #[test_case]

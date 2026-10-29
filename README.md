@@ -35,7 +35,7 @@ Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it 
 
 ## Shell
 
-Each Terminal runs a small debug Shell: type a command after the `kfs> ` prompt and press Enter. `help` lists the commands: `help`, `clear` (clears the Terminal), `reboot`, `halt` (stops the CPU), `stack` (the same dump and trace as F12) and `gdt` (the GDTR and each GDT descriptor, decoded).
+Each Terminal runs a small debug Shell: type a command and its arguments, separated by spaces, after the `kfs> ` prompt and press Enter. `help` lists the commands and `help <command>` shows one's usage: `help [command]`, `clear` (clears the Terminal), `echo [text...]` (prints the text), `color <fg> [bg]` (colours of what follows, 0-15 or a name such as `light-grey`; black background if omitted), `reboot`, `halt` (stops the CPU), `stack` (the same dump and trace as F12) and `gdt [index]` (the GDTR and each GDT descriptor, decoded, or only the one at `index`). Numbers are decimal or `0x` hexadecimal. A command given wrong arguments prints its usage, e.g. `usage: gdt [index]`.
 
 ## Download the ISO
 

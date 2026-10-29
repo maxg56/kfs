@@ -94,8 +94,8 @@ def steps(m):
                   'from 0, EBPs increasing, the last one being kmain\'s frame, its ebp a few words below the top; then '
                   '"kfs> deux" again, the pending line kept')
     m.keys("f3"); m.type("help"); m.keys("ret")
-    yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, reboot, '
-                   'halt, stack, gdt), then "kfs> "')
+    yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, echo, '
+                   'color, reboot, halt, stack, gdt), then "kfs> "')
     m.type("clear"); m.keys("ret")
     yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
     m.type("stack"); m.keys("ret")
@@ -105,6 +105,16 @@ def steps(m):
     yield "gdt", ('"kfs> gdt", then "GDTR base=0x00000800 limit=0x0037" and 7 lines: "0 0x00 ... system ---", '
                   '"1 0x08 base=0x00000000 limit=0xfffff G=4K DPL=0 code r-x", 0x10 and 0x18 "DPL=0 data rw-", '
                   '0x23 "DPL=3 code r-x", 0x2b and 0x33 "DPL=3 data rw-"; then "kfs> "')
+    m.type("help gdt"); m.keys("ret")
+    yield "help-gdt", '"kfs> help gdt", "usage: gdt [index]", then gdt\'s help line; then "kfs> "'
+    m.type("gdt 4"); m.keys("ret")
+    yield "gdt-4", ('"kfs> gdt 4", "GDTR base=0x00000800 limit=0x0037", then only '
+                    '"4 0x23 base=0x00000000 limit=0xfffff G=4K DPL=3 code r-x"; then "kfs> "')
+    m.type("echo a  b"); m.keys("ret")
+    yield "echo", '"kfs> echo a  b" (two spaces), then "a b" (one space); then "kfs> "'
+    m.type("color yellow blue"); m.keys("ret"); m.type("echo hi"); m.keys("ret")
+    yield "color", ('"kfs> color yellow blue" in light grey on black; the next "kfs> echo hi" in yellow on blue '
+                    '(the rest of that row stays black), then "hi" and "kfs> " in yellow on rows blue to their end')
     m.type("reboot"); m.keys("ret")
     time.sleep(3)  # the machine restarts: BIOS, GRUB, then the Kernel
     yield "reboot", "same as boot: the Kernel booted again"
