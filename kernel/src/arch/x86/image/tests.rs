@@ -23,3 +23,16 @@ fn the_image_is_loaded_at_1_mib_and_ends_below_4_mib() {
     assert!(image.start < image.end && image.end <= 0x40_0000);
     assert!(image.contains(&boot_directory()));
 }
+
+#[test_case]
+fn with_identity_reads_only_conventional_memory() {
+    // The GDT the Kernel copied to 0x800 starts with its null descriptor.
+    assert_eq!(with_identity(0x800, 8, |b| b == [0; 8]), Some(true));
+    assert_eq!(with_identity(CONVENTIONAL_END - 1, 1, |b| b.len()), Some(1));
+    // Null, the VGA buffer, the Kernel image, past 4 GiB.
+    assert_eq!(with_identity(0, 1, |_| ()), None);
+    assert_eq!(with_identity(CONVENTIONAL_END - 1, 2, |_| ()), None);
+    assert_eq!(with_identity(0xB_8000, 2, |_| ()), None);
+    assert_eq!(with_identity(kernel_image().start, 4, |_| ()), None);
+    assert_eq!(with_identity(u32::MAX, 2, |_| ()), None);
+}

@@ -38,6 +38,18 @@ _Avoid_: PML, page map
 A second-level paging structure: 1024 entries, each mapping one 4 KiB page of virtual addresses onto physical memory.
 _Avoid_: PT (alone), mapping table
 
+**Memory map**:
+The list of physical memory regions, usable RAM or reserved, that the loader passes through the Multiboot information; the Kernel checks it and keeps a fixed-size copy.
+_Avoid_: E820 (alone), RAM layout
+
+**Frame**:
+A 4 KiB-aligned block of physical memory, the unit the Physical memory manager hands out.
+_Avoid_: Physical page, block
+
+**Physical memory manager**:
+The bitmap of every Frame below 4 GiB (one bit each, 1 = used) that hands out free Frames of usable RAM.
+_Avoid_: PMM, frame allocator (alone)
+
 ### Output
 
 **Terminal**:

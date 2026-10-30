@@ -8,6 +8,8 @@ mod arch;
 mod banner;
 mod drivers;
 mod input;
+mod memory;
+mod multiboot;
 mod panic;
 mod shell;
 mod stack;
@@ -25,8 +27,8 @@ const MULTIBOOT_BOOTLOADER_MAGIC: u32 = 0x2BAD_B002;
 
 /// Rust entry point, called by the Boot stub once a stack is set up.
 ///
-/// `info` is the physical address of the Multiboot information structure; only the
-/// GDT's placement check uses it until memory management (KFS-3).
+/// `info` is the physical address of the Multiboot information structure: the GDT's
+/// placement check and the Memory map read it.
 #[unsafe(no_mangle)]
 pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     if magic != MULTIBOOT_BOOTLOADER_MAGIC {
@@ -35,6 +37,10 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     // Before anything that could fault, leave GRUB's GDT for ours.
     if let Err(reason) = arch::x86::gdt::init(info) {
         refuse(reason);
+    }
+    match multiboot::read(info) {
+        Ok(map) => memory::init(&map),
+        Err(reason) => refuse(reason),
     }
     terminal::init();
 

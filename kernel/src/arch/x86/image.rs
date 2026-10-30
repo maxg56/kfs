@@ -24,5 +24,24 @@ pub fn boot_directory() -> u32 {
     &raw const boot_page_directory as u32 - KERNEL_VMA
 }
 
+/// End of conventional memory: the VGA buffer and the BIOS follow, up to 1 MiB.
+pub const CONVENTIONAL_END: u32 = 0xA_0000;
+
+/// Calls `f` on the `len` physical bytes at `addr`, or returns `None` if they aren't all
+/// in conventional memory (`0x1..CONVENTIONAL_END`), where the loader leaves its data.
+pub fn with_identity<R>(addr: u32, len: u32, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
+    let end = addr.checked_add(len)?;
+    if addr == 0 || end > CONVENTIONAL_END {
+        return None;
+    }
+    // SAFETY: `addr..end` is non-null and in the identity-mapped first MiB, so its virtual
+    // address is its physical one. Conventional memory holds the BIOS data, the GDT (written
+    // once, before anything reads here) and the loader's data: nothing writes it while the
+    // slice lives (during `f`), and any bits are valid bytes.
+    Some(f(unsafe {
+        core::slice::from_raw_parts(addr as *const u8, len as usize)
+    }))
+}
+
 #[cfg(test)]
 mod tests;

@@ -10,6 +10,8 @@ mod stack;
 #[cfg(test)]
 pub use cpu::{CR0_PG, CR0_WP};
 pub use cpu::{Registers, cr0, cr2, cr3, disable_interrupts, eflags, halt_forever, registers};
-pub use image::kernel_image;
+#[cfg(test)]
+pub use image::CONVENTIONAL_END;
+pub use image::{kernel_image, with_identity};
 pub use reset::reboot;
 pub use stack::{copy_stack, ebp, esp, stack_bounds, stack_word};
