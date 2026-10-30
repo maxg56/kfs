@@ -7,9 +7,7 @@ mod dump;
 mod trace;
 
 pub use dump::dump;
-pub use trace::trace;
-#[allow(unused_imports)] // used once faults are handled (KFS-4)
-pub use trace::trace_from;
+pub use trace::{trace, trace_from};
 
 const ROW_WORDS: usize = 4;
 const ROW_BYTES: usize = ROW_WORDS * size_of::<u32>();

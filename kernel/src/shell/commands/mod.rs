@@ -70,6 +70,12 @@ static COMMANDS: &[Command] = &[
         help: "show the GDTR and each GDT descriptor, or only one",
         run: debug::gdt,
     },
+    Command {
+        name: "panic",
+        usage: "[warn]",
+        help: "raise a Kernel panic, or with warn a Kernel error",
+        run: debug::panic,
+    },
 ];
 
 /// `Err(Usage)` unless `args` is empty, for commands that take no argument.

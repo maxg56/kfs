@@ -4,7 +4,7 @@ use crate::testing::Buffer;
 #[test_case]
 fn the_command_table_has_every_command_once() {
     for name in [
-        "help", "clear", "echo", "color", "reboot", "halt", "stack", "gdt",
+        "help", "clear", "echo", "color", "reboot", "halt", "stack", "gdt", "panic",
     ] {
         let rows = COMMANDS.iter().filter(|c| c.name == name).count();
         assert_eq!(rows, 1, "{name}");

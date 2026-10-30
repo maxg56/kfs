@@ -9,7 +9,7 @@ use crate::drivers::keyboard::Key;
 use crate::drivers::vga::{self, Cell, Color, ColorCode, HEIGHT, WIDTH};
 
 use terminals::TERMINALS;
-pub use writer::{_print, Writer, print_panic};
+pub use writer::{_print, PanicWriter, Writer, print_error};
 
 /// Code page 437's `■`, shown for anything outside printable ASCII.
 const PLACEHOLDER: u8 = 0xFE;
@@ -32,6 +32,9 @@ const CAPACITY: usize = HEIGHT + SCROLLBACK;
 
 /// What a panic is printed in, whatever colour the Terminal was using.
 pub const PANIC_COLOR: ColorCode = ColorCode::new(Color::Red, Color::Black);
+
+/// What a Kernel error is printed in, whatever colour the Terminal was using.
+pub const ERROR_COLOR: ColorCode = ColorCode::new(Color::Yellow, Color::Black);
 
 /// How many Terminals exist; F1 to `COUNT` select them.
 pub const COUNT: usize = 4;
@@ -123,7 +126,7 @@ fn active() -> usize {
 
 /// The VGA buffer's characters on `row`.
 #[cfg(test)]
-fn vga_bytes_of_row(row: usize) -> [u8; WIDTH] {
+pub fn vga_bytes_of_row(row: usize) -> [u8; WIDTH] {
     core::array::from_fn(|col| vga::read_at(row, col).byte)
 }
 

@@ -39,9 +39,9 @@ impl Terminals {
 /// another). The lock is the only way to reach any Terminal.
 ///
 /// The lock isn't reentrant: printing while it is held spins forever. A panic inside
-/// `_print` still prints, because [`print_panic`] force-unlocks it.
+/// `_print` still prints, because [`PanicWriter::new`] force-unlocks it.
 ///
-/// [`print_panic`]: super::print_panic
+/// [`PanicWriter::new`]: super::PanicWriter::new
 pub(super) static TERMINALS: SpinLock<Terminals> = SpinLock::new(Terminals::new());
 
 #[cfg(test)]

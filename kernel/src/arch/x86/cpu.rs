@@ -1,4 +1,4 @@
-//! CPU instructions: masking interrupts, halting and reading control registers.
+//! CPU instructions: masking interrupts, halting, and reading registers.
 
 use core::arch::asm;
 
@@ -10,7 +10,6 @@ pub const CR0_WP: u32 = 1 << 16;
 pub const CR0_PG: u32 = 1 << 31;
 
 /// Masks maskable interrupts on this CPU.
-#[cfg_attr(test, allow(dead_code))]
 pub fn disable_interrupts() {
     // SAFETY: `cli` only stops this CPU from taking maskable interrupts.
     unsafe { asm!("cli", options(nomem, nostack)) };
@@ -24,20 +23,76 @@ pub fn halt_forever() -> ! {
     }
 }
 
-/// CR0: protection, paging and write-protect bits.
-#[cfg_attr(not(test), allow(dead_code))]
+/// The general registers, in the order `pushad` leaves them on the stack (lowest address
+/// first), so a copy of what an exception stub pushed has the same layout.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Registers {
+    pub edi: u32,
+    pub esi: u32,
+    pub ebp: u32,
+    /// ESP before the `pushad`.
+    pub esp: u32,
+    pub ebx: u32,
+    pub edx: u32,
+    pub ecx: u32,
+    pub eax: u32,
+}
+
+/// The general registers as the caller has them; ESP and EBP are its own, as it is inlined,
+/// and the register the compiler picks to hold the result's address reads as that address.
+#[inline(always)]
+pub fn registers() -> Registers {
+    let mut regs = Registers::default();
+    // SAFETY: `pushad` then eight `pop`s leave the stack and every register as they were,
+    // and the pops write only `regs`, in `pushad`'s order (`pop` keeps the flags).
+    unsafe {
+        asm!(
+            "pushad",
+            "pop dword ptr [{0}]",
+            "pop dword ptr [{0} + 4]",
+            "pop dword ptr [{0} + 8]",
+            "pop dword ptr [{0} + 12]",
+            "pop dword ptr [{0} + 16]",
+            "pop dword ptr [{0} + 20]",
+            "pop dword ptr [{0} + 24]",
+            "pop dword ptr [{0} + 28]",
+            in(reg) &raw mut regs,
+            options(preserves_flags),
+        )
+    };
+    regs
+}
+
+/// EFLAGS.
+#[inline(always)]
+pub fn eflags() -> u32 {
+    let eflags;
+    // SAFETY: `pushfd; pop` only copies EFLAGS into a register and leaves the stack as it was.
+    unsafe { asm!("pushfd", "pop {}", out(reg) eflags, options(nomem, preserves_flags)) };
+    eflags
+}
+
+/// CR0: protected mode (bit 0), paging (bit 31) and the other control flags.
 pub fn cr0() -> u32 {
     let cr0;
-    // SAFETY: reading CR0 has no side effect.
+    // SAFETY: reading a control register in ring 0 has no side effect.
     unsafe { asm!("mov {}, cr0", out(reg) cr0, options(nomem, nostack, preserves_flags)) };
     cr0
 }
 
-/// CR3: the physical address of the Page Directory in use.
-#[cfg_attr(not(test), allow(dead_code))]
+/// CR2: the linear address the last page fault was raised for.
+pub fn cr2() -> u32 {
+    let cr2;
+    // SAFETY: reading a control register in ring 0 has no side effect.
+    unsafe { asm!("mov {}, cr2", out(reg) cr2, options(nomem, nostack, preserves_flags)) };
+    cr2
+}
+
+/// CR3: the physical address of the Page Directory in use, and its cache flags.
 pub fn cr3() -> u32 {
     let cr3;
-    // SAFETY: reading CR3 has no side effect.
+    // SAFETY: reading a control register in ring 0 has no side effect.
     unsafe { asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack, preserves_flags)) };
     cr3
 }

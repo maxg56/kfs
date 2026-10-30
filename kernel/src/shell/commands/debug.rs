@@ -4,12 +4,23 @@ use core::fmt;
 
 use super::{Usage, no_args, optional_arg};
 use crate::arch::x86;
+use crate::kernel_error;
 use crate::shell::parse::parse_number;
 
 /// The stack dump then the stack trace, as F12 prints them.
 pub fn stack(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
     no_args(args)?;
     let _ = crate::stack::dump(out).and_then(|()| crate::stack::trace(out));
+    Ok(())
+}
+
+/// A Kernel panic, or with `warn` a Kernel error, to see what each looks like.
+pub fn panic(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
+    match optional_arg(args)? {
+        None => panic!("requested from the Shell"),
+        Some("warn") => kernel_error!("requested from the Shell"),
+        Some(_) => return Err(Usage),
+    }
     Ok(())
 }
 

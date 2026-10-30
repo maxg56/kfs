@@ -5,8 +5,6 @@ step's keys through the QEMU monitor, and saves a screenshot per step.
 Usage: tools/checklist.py [ISO] [OUT_DIR]   (defaults: kfs.iso, build/checklist)
 Then look at each OUT_DIR/NN-name.png against the expectation printed for it.
 The hardware cursor blinks, so a screenshot may catch it switched off.
-
-A panic can't be typed; `make test` covers it (see kernel/src/panic.rs).
 """
 import os
 import socket
@@ -96,7 +94,7 @@ def steps(m):
                   '"kfs> deux" again, the pending line kept')
     m.keys("f3"); m.type("help"); m.keys("ret")
     yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, echo, '
-                   'color, reboot, halt, stack, gdt), then "kfs> "')
+                   'color, reboot, halt, stack, gdt, panic), then "kfs> "')
     m.type("clear"); m.keys("ret")
     yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
     m.type("stack"); m.keys("ret")
@@ -131,6 +129,16 @@ def steps(m):
     yield "reboot", "same as boot: the Kernel booted again"
     m.type("halt"); m.keys("ret"); m.type("x")
     yield "halt", '"kfs> halt" under the banner and nothing after it: the "x" typed next never shows'
+    m.send("system_reset"); time.sleep(3)
+    m.type("panic warn"); m.keys("ret")
+    yield "panic-warn", ('under the banner, "kfs> panic warn", then "kernel error: requested from the Shell" in '
+                         'yellow, then "kfs> " in light grey')
+    m.type("panic"); m.keys("ret"); m.type("x")
+    yield "panic", ('"kfs> panic", then "kernel panic: requested from the Shell at src/shell/commands/debug.rs:..." '
+                    'in red; three light grey rows "EAX=... EBX=... ECX=... EDX=... ESI=... EDI=...", '
+                    '"ESP=... EBP=... EIP=-------- EFLAGS=...", "CR0=... CR2=... CR3=..." (8 hex digits each, '
+                    'CR0 odd: protected mode); then "#0 ret=0x... ebp=0x..." lines, EBPs increasing; nothing after: the '
+                    '"x" typed next never shows')
 
 
 def main():

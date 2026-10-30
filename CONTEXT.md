@@ -56,6 +56,16 @@ _Avoid_: Screen, framebuffer, video memory
 The fixed-size history of lines a Terminal keeps beyond what fits on the VGA buffer.
 _Avoid_: History, backlog
 
+### Errors
+
+**Kernel panic**:
+A fatal error: the Kernel shows the reason, the registers and a stack trace on Terminal 1, then halts for good.
+_Avoid_: Crash, fatal error, oops
+
+**Kernel error**:
+A non-fatal error: the Kernel reports it, highlighted, on the Active Terminal and carries on.
+_Avoid_: Warning, non-fatal panic, soft panic
+
 ### Input
 
 **Shell**:

@@ -1,5 +1,7 @@
 use super::*;
-use crate::testing::Buffer;
+use crate::drivers::vga::HEIGHT;
+use crate::terminal::{last_printed_line, vga_bytes_of_row};
+use crate::testing::{Buffer, ShouldPanic};
 
 #[test_case]
 fn gdt_shows_the_gdtr_and_each_descriptor_decoded() {
@@ -76,3 +78,27 @@ fn gdt_refuses_a_bad_index_or_two() {
         assert_eq!(out.as_str(), "usage: gdt [index]\n", "{line}");
     }
 }
+
+#[test_case]
+fn panic_warn_reports_a_kernel_error_and_returns() {
+    let mut out = Buffer::<64>::default();
+    super::super::run("panic warn", &mut out);
+    assert_eq!(out.as_str(), "");
+    let line = last_printed_line().map(|cell| cell.byte);
+    assert!(line.starts_with(b"kernel error: requested from the Shell "));
+    for line in ["panic x", "panic warn x"] {
+        let mut out = Buffer::<64>::default();
+        super::super::run(line, &mut out);
+        assert_eq!(out.as_str(), "usage: panic [warn]\n", "{line}");
+    }
+}
+
+#[test_case]
+static PANIC_RAISES_A_KERNEL_PANIC: ShouldPanic = ShouldPanic {
+    name: "kernel::shell::commands::debug::panic_raises_a_kernel_panic",
+    test: || super::super::run("panic", &mut Buffer::<64>::default()),
+    check: || {
+        let message = b"kernel panic: requested from the Shell at ";
+        assert!((0..HEIGHT).any(|row| vga_bytes_of_row(row).starts_with(message)));
+    },
+};

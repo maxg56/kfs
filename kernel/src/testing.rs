@@ -8,6 +8,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::arch::x86::{halt_forever, port::outl};
 use crate::drivers::serial::Serial;
+use crate::panic::{Context, Reason};
 use crate::sync::SpinLock;
 use crate::{serial_print, serial_println};
 
@@ -99,7 +100,7 @@ pub fn panic(info: &PanicInfo) -> ! {
     let expected = EXPECTED_PANIC.lock().take();
     if let Some(check) = expected {
         // SAFETY: the panicking test never resumes, so whatever it held stays unused.
-        unsafe { crate::panic::show(info) };
+        unsafe { crate::panic::show(Reason(info), &Context::current()) };
         check();
         serial_println!("ok");
         run_from(NEXT.load(Ordering::Relaxed));
