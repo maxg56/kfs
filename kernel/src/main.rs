@@ -42,6 +42,8 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     if let Err(reason) = arch::x86::gdt::init(info) {
         refuse(reason);
     }
+    // From here a CPU exception is a Kernel panic, not a silent reboot.
+    arch::x86::idt::init();
     if let Err(reason) = multiboot::read(info).and_then(|map| memory::init(&map)) {
         refuse(reason);
     }
@@ -74,14 +76,7 @@ fn refuse(reason: &str) -> ! {
     arch::x86::halt_forever();
 }
 
-#[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     panic::handle(info)
-}
-
-#[cfg(test)]
-#[panic_handler]
-fn panic(info: &PanicInfo) -> ! {
-    testing::panic(info)
 }

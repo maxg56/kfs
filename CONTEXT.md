@@ -28,6 +28,14 @@ _Avoid_: Segment table, descriptor table (alone)
 The 16-bit value loaded into a segment register: a GDT index shifted left by 3, plus the requested ring in the low 2 bits.
 _Avoid_: Segment, selector index
 
+**IDT**:
+The Interrupt Descriptor Table: one gate per vector, telling the CPU which handler to run. In KFS-3 it holds the CPU exceptions only.
+_Avoid_: Interrupt table, vector table
+
+**Exception**:
+An interrupt the CPU raises itself, as a fault, a trap such as `int3`, or an abort (vectors 0-31: page fault, general protection, breakpoint...), as opposed to an IRQ from a device.
+_Avoid_: Trap, fault (alone), interrupt (alone)
+
 ### Memory
 
 **Page Directory**:

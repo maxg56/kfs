@@ -1,10 +1,10 @@
 use core::any::type_name;
-use core::panic::PanicInfo;
+use core::fmt;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::arch::x86::{halt_forever, port::outl};
 use crate::drivers::serial::Serial;
-use crate::panic::{Context, Reason};
+use crate::panic::Context;
 use crate::sync::SpinLock;
 use crate::{serial_print, serial_println};
 
@@ -98,14 +98,15 @@ fn run_from(first: usize) -> ! {
 
 static PANICKING: AtomicBool = AtomicBool::new(false);
 
-/// A [`ShouldPanic`] test's panic goes through the Kernel's panic path and its
-/// `check`; any other panic is a failed test: report it and stop.
-pub fn panic(info: &PanicInfo) -> ! {
+/// `panic::fatal` in a test build, for `panic!` and CPU exceptions alike: a
+/// [`ShouldPanic`] test's Kernel panic shows the panic screen, then goes through its
+/// `check`; any other is a failed test: report it and stop.
+pub fn fatal(reason: impl fmt::Display, ctx: &Context) -> ! {
     // Taken first, so a panic inside `check` counts as a failure.
     let expected = EXPECTED_PANIC.lock().take();
     if let Some(check) = expected {
         // SAFETY: the panicking test never resumes, so whatever it held stays unused.
-        unsafe { crate::panic::show(Reason(info), &Context::current()) };
+        unsafe { crate::panic::show(reason, ctx) };
         check();
         serial_println!("ok");
         run_from(NEXT.load(Ordering::Relaxed));
@@ -115,7 +116,7 @@ pub fn panic(info: &PanicInfo) -> ! {
         exit_qemu(ExitCode::Failure);
     }
     Serial::init(); // the panic may come before the runner initialised COM1
-    serial_println!("FAILED\n\n{}", info);
+    serial_println!("FAILED\n\n{}", reason);
     exit_qemu(ExitCode::Failure)
 }
 

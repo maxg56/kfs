@@ -8,6 +8,7 @@ pub const CR0_WP: u32 = 1 << 16;
 pub const CR0_PG: u32 = 1 << 31;
 
 /// Stops this CPU from taking maskable interrupts (`cli`) until something runs `sti`.
+#[cfg_attr(test, allow(dead_code))] // a test build's Kernel panic goes to the test runner
 pub fn disable_interrupts() {
     // SAFETY: `cli` only stops this CPU from taking maskable interrupts.
     unsafe { asm!("cli", options(nomem, nostack)) };

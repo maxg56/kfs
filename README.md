@@ -42,6 +42,8 @@ Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it 
 
 Each Terminal runs a small debug Shell: type a command and its arguments, separated by spaces, after the `kfs> ` prompt and press Enter. `help` lists the commands and `help <command>` shows one's usage: `help [command]`, `clear` (clears the Terminal), `echo [text...]` (prints the text), `color <fg> [bg]` (colours of what follows, 0-15 or a name such as `light-grey`; black background if omitted), `reboot`, `halt` (stops the CPU), `stack` (the same dump and trace as F12), `gdt [index]` (the GDTR and each GDT descriptor, decoded, or only the one at `index`) and `panic [warn]` (a Kernel panic: message, registers and stack trace, then the CPU halts; with `warn`, a Kernel error that is only reported). Numbers are decimal or `0x` hexadecimal. A command given wrong arguments prints its usage, e.g. `usage: gdt [index]`.
 
+A CPU exception, such as a page fault, shows the same Kernel panic screen with its name (for a page fault, the address and why it faulted); `int3` is only reported as a Kernel error.
+
 ## Download the ISO
 
 CI (`.github/workflows/ci.yml`) runs `make lint` once, and `make test` and `make` in both profiles (`debug` and `release`), on every push and pull request. Each finished Milestone is tagged (`kfs-1`, `kfs-2`...) and gets a release-profile `kfs.iso` on the [Releases](../../releases) page, with `kfs.iso.sha256` next to it.

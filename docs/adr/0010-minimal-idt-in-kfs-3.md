@@ -1,0 +1,9 @@
+# Minimal IDT in KFS-3
+
+The subject brings the IDT in KFS-4, with the IRQs. The Kernel loads one in KFS-3 already, right after its GDT, because KFS-3 turns on paging: without an IDT, a page fault (or any CPU exception) finds no gate, double faults, then triple faults, and the machine reboots without showing anything. With it, every exception is a Kernel panic showing its name, the registers where it hit and a stack trace, and the panic screen and paging can be tested on real faults.
+
+It holds the CPU exceptions only: 256 gates, of which vectors 0-31 are present, each a 32-bit interrupt gate (`0x8E`: ring 0, IF cleared on entry) to a stub in `KERNEL_CODE`. Each stub pushes a 0 where the CPU pushes no error code, then the vector, and jumps to a common stub that saves the registers in `pushad` order, builds an EBP frame whose return address is the faulting EIP (ADR 0005) and calls a Rust handler. A page fault shows CR2 and its decoded error code; `int3` is a Kernel error and resumes, the non-fatal example the subject asks for; any other exception is a Kernel panic with its name. The table is a `static` of the Kernel (no fixed address, unlike the GDT), and `reboot` still loads its own empty IDT for its triple fault.
+
+What it leaves to KFS-4: remapping the PIC (its IRQs 0-7 land on vectors 8-15 until then, on top of the exceptions), the IRQ gates from vector 32 on, `sti` and the interrupt handlers' lock rule (see docs/overview.md). Interrupts stay masked until then, so no IRQ can reach an absent gate. KFS-4 adds gates to this table and stubs in the same style; the exception path doesn't change.
+
+A known limit: a fault taken while the Kernel stack itself is overflowed or unmapped still triple faults, since the CPU can't push the exception frame; that needs a TSS with a #DF task gate or a separate stack, left for later.

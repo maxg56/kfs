@@ -2,19 +2,19 @@ mod context;
 
 use core::fmt::{self, Write as _};
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicBool, Ordering};
 
-use crate::arch::x86;
 use crate::terminal::PanicWriter;
 
 pub use context::Context;
 
-static PANICKING: AtomicBool = AtomicBool::new(false);
-
 /// A Kernel panic: shows `reason` and `ctx` (see [`show`]), then halts with interrupts
 /// off. For exception handlers and internal errors; `panic!` comes here too.
-#[cfg_attr(test, allow(dead_code))] // a test build's `panic!` goes to `testing::panic`
+#[cfg(not(test))]
 pub fn fatal(reason: impl fmt::Display, ctx: &Context) -> ! {
+    use crate::arch::x86;
+    use core::sync::atomic::{AtomicBool, Ordering};
+
+    static PANICKING: AtomicBool = AtomicBool::new(false);
     x86::disable_interrupts();
     // A panic while showing the panic would otherwise come back here until the stack overflows.
     if !PANICKING.swap(true, Ordering::Relaxed) {
@@ -24,9 +24,13 @@ pub fn fatal(reason: impl fmt::Display, ctx: &Context) -> ! {
     x86::halt_forever()
 }
 
+/// In a test build, a Kernel panic (from `panic!` or an exception alike) goes to the test
+/// runner, which shows it the same way, then checks or fails the test.
+#[cfg(test)]
+pub use crate::testing::fatal;
+
 /// Entry point of the Kernel's `#[panic_handler]`: reports the panic `info` through
 /// [`fatal`] with the caller's registers, and never returns.
-#[cfg(not(test))]
 pub fn handle(info: &PanicInfo) -> ! {
     fatal(Reason(info), &Context::current())
 }
