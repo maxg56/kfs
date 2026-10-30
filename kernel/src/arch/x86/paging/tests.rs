@@ -12,9 +12,12 @@ fn flags_of(addr: usize) -> u32 {
 fn cr3_holds_the_kernels_directory_which_maps_itself() {
     let directory = directory().unwrap();
     assert_eq!(cr3(), directory);
-    // The CPU sets Accessed once it walks the recursive entry to reach the tables.
+    // The CPU sets Accessed (and Dirty, once a table is written through it) on the entry.
     let entry = directory_entry(DIRECTORY).unwrap();
-    assert_eq!(Entry(entry.0 & !ACCESSED), Entry::new(directory, WRITABLE));
+    assert_eq!(
+        Entry(entry.0 & !(ACCESSED | DIRTY)),
+        Entry::new(directory, WRITABLE)
+    );
     assert_eq!(lookup(DIRECTORY).unwrap().addr(), directory);
     assert!(init().is_err(), "a second init must be refused");
     assert_eq!(cr3(), directory);

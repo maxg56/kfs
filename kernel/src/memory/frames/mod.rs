@@ -115,6 +115,11 @@ impl<const W: usize> FrameAllocator<W> {
         Ok(())
     }
 
+    /// Whether `frame` was handed out (and is not reserved).
+    pub fn allocated(&self, frame: Frame) -> bool {
+        self.check(frame).is_ok_and(|i| self.used(i))
+    }
+
     /// The current [`Stats`]: `total` is fixed by `init`, `used` and `free` follow every
     /// allocation.
     pub fn stats(&self) -> Stats {

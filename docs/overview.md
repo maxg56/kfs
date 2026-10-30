@@ -2,7 +2,7 @@
 
 kfs is an i386 **Kernel** written in Rust (`no_std`, custom target) for the 42 "Kernel From Scratch" series. GRUB loads it through Multiboot. Milestone KFS-1 is done: boot, a coloured VGA text display, `kprintln!`, a panic screen, keyboard echo, Scrollback and four Terminals.
 
-Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, Higher half, Page Directory, Page Table, Page, Memory map, Frame, Physical memory manager, GDT, Segment selector, Terminal, Active Terminal, VGA buffer, Scrollback, Shell, Command history, Kernel panic, Kernel error, Milestone). Decisions are in the ADRs:
+Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, Higher half, Page Directory, Page Table, Page, Kernel space, User space, Memory map, Frame, Physical memory manager, GDT, Segment selector, Terminal, Active Terminal, VGA buffer, Scrollback, Shell, Command history, Kernel panic, Kernel error, Milestone). Decisions are in the ADRs:
 
 - [0001 Kernel written in Rust](adr/0001-kernel-written-in-rust.md)
 - [0002 No external crates](adr/0002-no-external-crates.md)
@@ -48,9 +48,9 @@ kernel/             The Kernel crate (no dependencies)
                     the drivers are split by part:
     terminal/     The Terminals: mod.rs (API), lines/ (mod.rs, edit.rs), scrollback/mod.rs, terminals/mod.rs, writer/mod.rs
     panic/          Kernel panics and Kernel errors: mod.rs, context/mod.rs
-    memory/         Physical memory manager: mod.rs (Frame, API), frames/ (mod.rs bitmap, init.rs)
+    memory/         Physical memory manager: mod.rs (Frame, API), frames/ (mod.rs bitmap, init.rs), pages/mod.rs (page API)
     symbols/        The Symbol table lookup: mod.rs, tests.rs
-    arch/x86/       Inline assembly and port I/O: cpu.rs, image/mod.rs, reset.rs, stack.rs, port.rs, gdt/, paging/
+    arch/x86/       Inline assembly and port I/O: cpu.rs, image/mod.rs, reset.rs, stack.rs, port.rs, gdt/, paging/ (entry/, map/)
     drivers/keyboard/ mod.rs (Key, poll, next_key), decoder/mod.rs, layout/mod.rs, queue/mod.rs
     drivers/vga/    mod.rs (buffer, init), color/mod.rs, cursor/mod.rs, attribute/mod.rs
 
@@ -77,11 +77,25 @@ CONTEXT.md          Domain glossary
 
 `multiboot/mod.rs` reads the Multiboot information through `arch::x86::with_identity`, which hands out a slice of conventional memory only (`0x1..0xA0000`, where the loader leaves its data: never the Kernel image, the VGA buffer or the BIOS). It requires flags bit 0 (`mem_lower`/`mem_upper`) and bit 6 (`mmap_length`/`mmap_addr`), so the map buffer, which must be readable the same way, is checked before anything trusts it (ADR 0004 asked for it). It walks the buffer in safe Rust over the bytes: an entry whose `size` is under 20 or runs past `mmap_length` refuses the whole map (refusing is safer than trusting what came before it). Regions are clipped to 4 GiB (those starting above are dropped) and copied, at most 32, with the bounds of the info structure and of the buffer, into a fixed-size `MemoryMap`; an extra usable region is dropped, an extra reserved one refuses the map since it could cover a kept usable one. Nothing reads the loader's structures afterwards. A refusal stops the boot with its reason.
 
-`memory/` is the Physical memory manager. `mod.rs` holds the `PhysAddr` and `Frame` newtypes (a `Frame` is 4 KiB-aligned by construction: `Frame::at` refuses anything else) and the API over the `FRAMES` `SpinLock`: `alloc_frame` (first free Frame), `alloc_frame_at` (one precise Frame, for `kbrk`), `free_frame`, `stats` (total, used and free Frames) and `map`. `frames/` is the bitmap (`init.rs` fills it from the memory map), 1 bit per Frame for all of 4 GiB (128 KiB of `.bss`), 1 = used. `init` marks everything used, frees each Frame wholly inside a usable region, then takes back, range by range, each Frame a reserved region or a fixed range touches: the first MiB (page `0x0` with the GDT, ADR 0004; the BIOS; the VGA buffer), the Kernel image (physical bounds from `linker.ld`, the bitmap included), and the Multiboot info and map buffer. `alloc` scans from a hint (every word before it is full), so it is O(1) while Frames stay free. Errors are a non-fatal `FrameError`: `Unaligned`, `Reserved` (never handed out), `InUse`, `NotAllocated` (double free). `stats().total` is the usable RAM handed over at init, 127 MiB or so under QEMU's default 128 MiB.
+`memory/` is the Physical memory manager. `mod.rs` holds the `PhysAddr` and `Frame` newtypes (a `Frame` is 4 KiB-aligned by construction: `Frame::at` refuses anything else) and the API over the `FRAMES` `SpinLock`: `alloc_frame` (first free Frame), `alloc_frame_at` (one precise Frame, for `kbrk`), `free_frame`, `stats` (total, used and free Frames) and `memory_map`. `frames/` is the bitmap (`init.rs` fills it from the memory map), 1 bit per Frame for all of 4 GiB (128 KiB of `.bss`), 1 = used. `init` marks everything used, frees each Frame wholly inside a usable region, then takes back, range by range, each Frame a reserved region or a fixed range touches: the first MiB (page `0x0` with the GDT, ADR 0004; the BIOS; the VGA buffer), the Kernel image (physical bounds from `linker.ld`, the bitmap included), and the Multiboot info and map buffer. `alloc` scans from a hint (every word before it is full), so it is O(1) while Frames stay free. Errors are a non-fatal `FrameError`: `Unaligned`, `Reserved` (never handed out), `InUse`, `NotAllocated` (double free). `stats().total` is the usable RAM handed over at init, 127 MiB or so under QEMU's default 128 MiB.
 
 ### Paging
 
 `arch/x86/paging/` holds the Kernel's own paging structures; it sits in `arch::x86` because writing tables and CR3 is `unsafe`. `entry/mod.rs` encodes an `Entry` (PDE or PTE): the physical address in bits 12-31 and the flags `PRESENT` (0), `WRITABLE` (1), `USER` (2), `ACCESSED` (5) and `DIRTY` (6). Right after the Physical memory manager, `memory::init` calls `paging::init`, which takes three Frames (refusing the boot unless they are below 4 MiB, where the Boot stub's mapping still reaches them) and fills them: a Page Table mapping the first MiB onto itself (the GDT at `0x800`, the VGA buffer), a Page Table mapping the Kernel image at `0xC0000000` above its physical address, `.text`/`.rodata` read-only and `.data`/`.bss` writable from `kernel_rw_start` (`linker.ld`; `CR0.WP` makes ring 0 honour it), and the Page Directory, whose entry 1023 points at itself (ADR 0007). Everything is supervisor only. Then it loads CR3; the Boot stub's tables and its 1-4 MiB identity mapping are left behind. `paging::directory_entry` and `paging::lookup` read the live entries through the recursive mapping: the directory at `0xFFFFF000`, the Page Tables at `0xFFC00000 + index * 4096`.
+
+### Address spaces and the page API
+
+The spaces are named constants in `arch/x86/paging/map/mod.rs`; no other module writes these addresses:
+
+| Space | Range | Rights |
+| --- | --- | --- |
+| Identity (GDT, VGA buffer) | `0x00000000..0x00100000` | supervisor, fixed at boot |
+| Guard (never mapped) | `0x00100000..0x00400000` | — |
+| User space | `0x00400000..0xC0000000` | `USER` (no ring 3 code before KFS-5) |
+| Kernel space | `0xC0000000..0xFFC00000` | supervisor; the Kernel image is fixed at boot |
+| Recursive mapping | `0xFFC00000..` | supervisor, reserved (ADR 0007) |
+
+`arch::x86::paging::map(page, frame, flags, alloc_table)` writes a Page Table entry through the recursive mapping, under a lock: if the directory entry is absent it takes a Frame from `alloc_table`, points the entry at it (`WRITABLE`, plus `USER` in User space, so the Page Table entry decides), zeroes the new table and reloads CR3, so nothing the CPU cached from the table's old bytes survives. It refuses a misaligned Page or Frame, a mapped Page (`AlreadyMapped`), `USER` outside User space or missing inside it (`WrongSpace`), and anything fixed at boot: the identity and guard ranges, the Kernel image, the recursive range (`Reserved`). `unmap` clears the entry, `invlpg`s it and returns the Frame without freeing it; `translate` returns the physical address and the flags ("get a page"). `memory/pages/mod.rs` wraps them with the `VirtAddr` and `Page` types (a `Page` is 4 KiB-aligned by construction); its `map` also refuses a Frame the Physical memory manager didn't hand out, so the Kernel image or the first MiB can't get a writable alias. It adds `alloc_page` (a free Frame, then `map`; the Frame goes back if `map` refuses: "create a page") and `free_page` (`unmap`, then `free_frame`). Every refusal is a non-fatal `MapError`; only tables that disagree with the Physical memory manager (a mapped Frame it holds free) end in a Kernel panic.
 
 ### VGA and Terminals
 

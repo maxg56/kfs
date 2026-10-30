@@ -42,6 +42,14 @@ _Avoid_: Virtual frame, block
 A second-level paging structure: 1024 entries, each mapping one 4 KiB page of virtual addresses onto physical memory.
 _Avoid_: PT (alone), mapping table
 
+**Kernel space**:
+The virtual addresses `0xC0000000..0xFFC00000`: the Kernel image and its heaps, supervisor only.
+_Avoid_: Kernel land, high memory
+
+**User space**:
+The virtual addresses `0x00400000..0xC0000000`, mapped with the User flag for code running in ring 3 (from KFS-5).
+_Avoid_: Userland, low memory
+
 **Memory map**:
 The list of physical memory regions, usable RAM or reserved, that the loader passes through the Multiboot information; the Kernel checks it and keeps a fixed-size copy.
 _Avoid_: E820 (alone), RAM layout

@@ -1,5 +1,5 @@
-//! A Page Directory or Page Table entry (PDE / PTE): a 4 KiB-aligned physical address in
-//! bits 12-31 and flags in bits 0-11.
+//! A Page Directory or Page Table entry (PDE / PTE), a 4 KiB-aligned physical address in
+//! bits 12-31 and flags in bits 0-11, and the tables made of them.
 
 /// Bit 0: the entry maps something; the CPU ignores every other bit when it is clear.
 pub const PRESENT: u32 = 1 << 0;
@@ -44,6 +44,27 @@ impl Entry {
     pub fn present(self) -> bool {
         self.0 & PRESENT != 0
     }
+}
+
+/// Entries in a Page Directory or a Page Table.
+pub const ENTRIES: usize = 1024;
+
+/// A Page Table: 1024 entries, each mapping a 4 KiB Page; 4 KiB-aligned, as CR3 and the
+/// directory entries only hold bits 12-31 of its address.
+#[repr(C, align(4096))]
+pub struct PageTable(pub [Entry; ENTRIES]);
+
+/// A Page Directory has the same layout: each entry maps 4 MiB through a Page Table.
+pub type PageDirectory = PageTable;
+
+/// Splits a virtual address 10 + 10 + 12: its directory index, its Page Table index and
+/// its offset in the Page.
+pub fn split(addr: u32) -> (usize, usize, u32) {
+    (
+        (addr >> 22) as usize,
+        (addr >> 12 & 0x3FF) as usize,
+        addr & 0xFFF,
+    )
 }
 
 #[cfg(test)]

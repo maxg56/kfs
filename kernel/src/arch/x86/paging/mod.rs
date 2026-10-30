@@ -2,12 +2,17 @@
 //! the directory's last entry points at the directory itself (ADR 0007).
 
 mod entry;
+mod map;
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
 #[cfg(test)]
-pub use entry::{ACCESSED, USER};
-pub use entry::{Entry, WRITABLE};
+pub use entry::{ACCESSED, DIRTY, PRESENT};
+pub use entry::{ENTRIES, Entry, PageDirectory, PageTable, USER, WRITABLE, split};
+#[allow(unused_imports)] // no caller outside the tests yet
+pub use map::{
+    GUARD, IDENTITY, KERNEL_SPACE, MapError, RECURSIVE_SPACE, USER_SPACE, map, translate, unmap,
+};
 
 use super::cpu::load_cr3;
 use super::image::{KERNEL_VMA, kernel_image};
@@ -23,25 +28,6 @@ const DIRECTORY: u32 = TABLES | (RECURSIVE as u32) << 12;
 const BOOT_MAPPED: u32 = 0x40_0000;
 /// End of the physical memory mapped onto itself for good: the first MiB (ADR 0006).
 const IDENTITY_END: u32 = 0x10_0000;
-const ENTRIES: usize = 1024;
-
-/// A Page Table: 1024 entries, each mapping a 4 KiB Page; 4 KiB-aligned, as CR3 and the
-/// directory entries only hold bits 12-31 of its address.
-#[repr(C, align(4096))]
-pub struct PageTable(pub [Entry; ENTRIES]);
-
-/// A Page Directory has the layout of a Page Table: 1024 entries, each covering 4 MiB.
-pub type PageDirectory = PageTable;
-
-/// Splits the virtual address `addr` into its Page Directory index, Page Table index and offset in the Page.
-pub fn split(addr: u32) -> (usize, usize, u32) {
-    (
-        (addr >> 22) as usize,
-        (addr >> 12 & 0x3FF) as usize,
-        addr & 0xFFF,
-    )
-}
-
 /// Where the recursive entry shows the Page Table of directory entry `index`; the Page
 /// Directory itself is the one of `RECURSIVE`.
 fn view(index: usize) -> *mut PageTable {

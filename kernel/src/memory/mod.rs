@@ -2,9 +2,14 @@
 #![cfg_attr(not(test), allow(dead_code))]
 
 mod frames;
+mod pages;
 
 use frames::{FrameAllocator, WORDS};
 pub use frames::{FrameError, Stats};
+#[allow(unused_imports)] // no caller outside the tests yet
+pub use pages::{
+    MapError, Page, USER, VirtAddr, WRITABLE, alloc_page, free_page, map, translate, unmap,
+};
 
 use crate::arch::x86;
 use crate::multiboot::MemoryMap;
@@ -106,7 +111,7 @@ pub fn stats() -> Stats {
 }
 
 /// A copy of the Memory map the Physical memory manager was initialised with.
-pub fn map() -> MemoryMap {
+pub fn memory_map() -> MemoryMap {
     FRAMES.lock().map().clone()
 }
 

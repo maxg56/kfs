@@ -95,7 +95,7 @@ fn the_walk_keeps_every_region_below_4_gib() {
 
 #[test_case]
 fn the_loaders_map_is_read() {
-    let map = crate::memory::map();
+    let map = crate::memory::memory_map();
     assert!(
         map.regions()
             .iter()

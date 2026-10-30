@@ -2,7 +2,7 @@ use super::*;
 
 #[test_case]
 fn the_kernel_and_the_loaders_memory_are_never_handed_out() {
-    let map = map();
+    let map = memory_map();
     let image = x86::kernel_image();
     for addr in [
         0,
