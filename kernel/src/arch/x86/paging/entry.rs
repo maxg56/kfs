@@ -1,0 +1,46 @@
+//! A Page Directory or Page Table entry (PDE / PTE): a 4 KiB-aligned physical address in
+//! bits 12-31 and flags in bits 0-11.
+
+/// Bit 0: the entry maps something; the CPU ignores every other bit when it is clear.
+pub const PRESENT: u32 = 1 << 0;
+/// Bit 1: writes are allowed (in ring 0 too, since the Boot stub sets `CR0.WP`).
+pub const WRITABLE: u32 = 1 << 1;
+/// Bit 2: ring 3 may access it; both the PDE and the PTE must allow it.
+#[cfg_attr(not(test), allow(dead_code))] // the page API (KFS-3) uses it
+pub const USER: u32 = 1 << 2;
+/// Bit 5: set by the CPU when the page (or table) is read or written.
+#[cfg_attr(not(test), allow(dead_code))] // the page API (KFS-3) uses it
+pub const ACCESSED: u32 = 1 << 5;
+/// Bit 6 (PTE only): set by the CPU when the page is written.
+#[cfg_attr(not(test), allow(dead_code))] // the page API (KFS-3) uses it
+pub const DIRTY: u32 = 1 << 6;
+/// Bits 12-31: the physical address of the page or of the Page Table.
+const ADDRESS: u32 = !0xFFF;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(transparent)]
+pub struct Entry(pub u32);
+
+impl Entry {
+    /// A present entry mapping the 4 KiB-aligned `addr` with `flags`.
+    pub const fn new(addr: u32, flags: u32) -> Self {
+        Self(addr & ADDRESS | flags & !ADDRESS | PRESENT)
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))] // the page API (KFS-3) uses it
+    pub fn addr(self) -> u32 {
+        self.0 & ADDRESS
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn flags(self) -> u32 {
+        self.0 & !ADDRESS
+    }
+
+    pub fn present(self) -> bool {
+        self.0 & PRESENT != 0
+    }
+}
+
+#[cfg(test)]
+mod tests;

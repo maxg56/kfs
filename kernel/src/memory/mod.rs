@@ -48,8 +48,9 @@ impl Frame {
 static FRAMES: SpinLock<FrameAllocator<WORDS>> = SpinLock::new(FrameAllocator::new());
 
 /// Hands the usable RAM of `map` to the Physical memory manager, minus the first MiB,
-/// the Kernel image and the loader's structures.
-pub fn init(map: &MemoryMap) {
+/// the Kernel image and the loader's structures, then switches to the Kernel's own Page
+/// Directory, built in Frames from it.
+pub fn init(map: &MemoryMap) -> Result<(), &'static str> {
     let image = x86::kernel_image();
     let reserved = [
         0..LOW_MEMORY,
@@ -58,6 +59,7 @@ pub fn init(map: &MemoryMap) {
         map.buffer.clone(),
     ];
     FRAMES.lock().init(map, reserved);
+    x86::paging::init()
 }
 
 /// The first free Frame, now used, or `None` when RAM is exhausted.

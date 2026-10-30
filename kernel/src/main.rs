@@ -38,9 +38,8 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     if let Err(reason) = arch::x86::gdt::init(info) {
         refuse(reason);
     }
-    match multiboot::read(info) {
-        Ok(map) => memory::init(&map),
-        Err(reason) => refuse(reason),
+    if let Err(reason) = multiboot::read(info).and_then(|map| memory::init(&map)) {
+        refuse(reason);
     }
     terminal::init();
 

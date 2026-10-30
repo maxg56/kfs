@@ -19,7 +19,7 @@ pub fn kernel_image() -> Range<u32> {
 }
 
 /// Physical address of the Boot stub's Page Directory.
-#[cfg_attr(not(test), allow(dead_code))] // read by the tests until the Kernel builds its own
+#[cfg_attr(not(test), allow(dead_code))] // read by the tests
 pub fn boot_directory() -> u32 {
     &raw const boot_page_directory as u32 - KERNEL_VMA
 }

@@ -34,6 +34,8 @@ SECTIONS
 
     .data ALIGN(4K) : AT(ADDR(.data) - KERNEL_VMA)
     {
+        /* The Kernel maps the image read-only below this, writable from here (.data, .bss). */
+        kernel_rw_start = .;
         *(.data .data.*)
         *(.got .got.*)
         *(.init_array .init_array.*)

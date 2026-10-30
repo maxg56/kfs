@@ -96,3 +96,14 @@ pub fn cr3() -> u32 {
     unsafe { asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack, preserves_flags)) };
     cr3
 }
+
+/// Switches to the Page Directory at the physical address `directory`, flushing the TLB.
+///
+/// # Safety
+///
+/// `directory` holds a valid Page Directory that maps everything the Kernel uses from
+/// now on: its code, stack and statics where they run, and whatever it reaches next.
+pub unsafe fn load_cr3(directory: u32) {
+    // SAFETY: forwarded from the caller.
+    unsafe { asm!("mov cr3, {}", in(reg) directory, options(nostack, preserves_flags)) };
+}

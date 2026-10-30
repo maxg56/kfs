@@ -34,6 +34,10 @@ _Avoid_: Segment, selector index
 The top-level paging structure CR3 points to: 1024 entries, each mapping 4 MiB of virtual addresses through a Page Table.
 _Avoid_: PML, page map
 
+**Page**:
+A 4 KiB-aligned block of virtual addresses, mapped onto one Frame by a Page Table entry.
+_Avoid_: Virtual frame, block
+
 **Page Table**:
 A second-level paging structure: 1024 entries, each mapping one 4 KiB page of virtual addresses onto physical memory.
 _Avoid_: PT (alone), mapping table

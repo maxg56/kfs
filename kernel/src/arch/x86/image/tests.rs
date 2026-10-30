@@ -11,9 +11,9 @@ fn the_kernel_runs_in_the_higher_half() {
 }
 
 #[test_case]
-fn paging_is_on_with_the_boot_stubs_page_directory() {
+fn paging_is_on_and_the_boot_stubs_page_directory_is_left() {
     assert_eq!(cr0() & (CR0_PG | CR0_WP), CR0_PG | CR0_WP);
-    assert_eq!(cr3(), boot_directory());
+    assert_ne!(cr3(), boot_directory());
 }
 
 #[test_case]
