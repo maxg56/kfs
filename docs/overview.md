@@ -2,13 +2,14 @@
 
 kfs is an i386 **Kernel** written in Rust (`no_std`, custom target) for the 42 "Kernel From Scratch" series. GRUB loads it through Multiboot. Milestone KFS-1 is done: boot, a coloured VGA text display, `kprintln!`, a panic screen, keyboard echo, Scrollback and four Terminals.
 
-Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, GDT, Segment selector, Terminal, Active Terminal, VGA buffer, Scrollback, Shell, Command history, Milestone). Decisions are in the ADRs:
+Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, Higher half, Page Directory, Page Table, GDT, Segment selector, Terminal, Active Terminal, VGA buffer, Scrollback, Shell, Command history, Milestone). Decisions are in the ADRs:
 
 - [0001 Kernel written in Rust](adr/0001-kernel-written-in-rust.md)
 - [0002 No external crates](adr/0002-no-external-crates.md)
 - [0003 Subject limits](adr/0003-subject-limits.md)
 - [0004 GDT at 0x800](adr/0004-gdt-at-0x800.md)
 - [0005 Frame pointers always on](adr/0005-frame-pointers-always-on.md)
+- [0006 Higher half Kernel](adr/0006-higher-half-kernel.md)
 
 The root [`README.md`](../README.md) is the short quick-start; this file goes deeper.
 
@@ -34,15 +35,15 @@ On distros with `grub2-*` tools, override `GRUB_MKRESCUE` and `GRUB_DIR`.
 ## Repository layout
 
 ```
-boot/boot.asm       Boot stub (NASM): Multiboot header, stack, call into kmain
+boot/boot.asm       Boot stub (NASM): Multiboot header, paging on, stack, call into kmain
 boot/grub.cfg       GRUB menu: one entry, no timeout
-linker.ld           Linker script
+linker.ld           Linker script: higher half Kernel, physical image bounds
 i686-kfs.json       Custom target spec (soft-float, panic=abort, no red zone, frame pointers: ADR 0005)
 kernel/             The Kernel crate (no dependencies)
   build.rs          Assembles boot.asm with nasm and links it with lin
   src/              See below; the drivers are split by part:
     terminal/     The Terminals: mod.rs (API), lines.rs, scrollback.rs, terminals.rs, writer.rs
-    arch/x86/       Inline assembly and port I/O: cpu.rs, reset.rs, stack.rs, port.rs, gdt/
+    arch/x86/       Inline assembly and port I/O: cpu.rs, image.rs, reset.rs, stack.rs, port.rs, gdt/
     drivers/keyboard/ mod.rs (Key, poll, next_key), decoder.rs, layout.rs, queue.rs
     drivers/vga/    mod.rs (buffer, init), color.rs, cursor.rs, attribute.rs
 
@@ -56,11 +57,13 @@ CONTEXT.md          Domain glossary
 
 ### Boot
 
-`boot/boot.asm` is the Boot stub. It carries the Multiboot v1 header (flag: memory info), reserves a 64 KiB stack (its bounds exported as `stack_bottom` / `stack_top`), clears the direction flag, zeroes EBP so the stack trace ends there, and calls `kmain(magic, info)` with the loader's EAX and EBX, ESP 16-byte aligned at the `call` as the target's data layout (`S128`) assumes. `kernel/src/main.rs` defines `kmain`: it refuses to continue if the magic is not `0x2BADB002`, loads the Kernel's GDT, initialises the Terminals, runs the tests in a test build, and otherwise shows the boot banner and the first Shell prompt, and loops forever: it polls the keyboard, then hands each queued key to `input::dispatch` (see Keyboard and Key dispatcher). A refusal prints the reason and halts (in a test build it aborts the run). The Multiboot info pointer is only used to keep the GDT off it.
+`boot/boot.asm` is the Boot stub. It carries the Multiboot v1 header (flag: memory info), reserves a 64 KiB stack (its bounds exported as `stack_bottom` / `stack_top`), and turns paging on before anything else (ADR 0006): its entry, linked low with the header in `.boot`, fills a provisional Page Table mapping physical 0-4 MiB, points Page Directory entries 0 (identity) and 768 (`0xC0000000`) at it, loads CR3, sets `CR0.PG` and `CR0.WP` and jumps to the Higher half. There it sets the stack, clears the direction flag, zeroes EBP so the stack trace ends there, and calls `kmain(magic, info)` with the loader's EAX and EBX, ESP 16-byte aligned at the `call` as the target's data layout (`S128`) assumes. `kernel/src/main.rs` defines `kmain`: it refuses to continue if the magic is not `0x2BADB002`, loads the Kernel's GDT, initialises the Terminals, runs the tests in a test build, and otherwise shows the boot banner and the first Shell prompt, and loops forever: it polls the keyboard, then hands each queued key to `input::dispatch` (see Keyboard and Key dispatcher). A refusal prints the reason and halts (in a test build it aborts the run). The Multiboot info pointer is only used to keep the GDT off it.
+
+`linker.ld` links everything but `.boot` at `0xC0000000` above where GRUB loads it (`AT(ADDR(...) - KERNEL_VMA)`), exports the image's physical bounds `kernel_start` / `kernel_end` (read by `arch::x86::kernel_image`) and fails the link if the image ends past the 4 MiB the Boot stub maps. The first 4 MiB stay identity-mapped too: the GDT at `0x800`, the VGA buffer and the Multiboot information are reached at their physical addresses.
 
 ### GDT
 
-`arch/x86/gdt/` replaces the GDT GRUB left behind, first thing in `kmain`: `descriptor.rs` encodes and decodes a `Descriptor` and holds the access byte and flag values, `guard.rs` checks where the table would land, and `mod.rs` holds the selectors, the table and the code that loads and reads it. The table is one array: the null descriptor, then kernel code, data and stack (ring 0) and user code, data and stack (ring 3), all flat (base 0, limit 4 GiB). `gdt::init` copies it to `0x800` (ADR 0004), `lgdt`s it, loads `DS`/`ES`/`FS`/`GS` with `KERNEL_DATA` and `SS` with `KERNEL_STACK`, and reloads `CS` with `KERNEL_CODE` through a far return. Before copying, it refuses if the table would overlap the Multiboot information structure or the Kernel image. The Segment selectors are exported constants (`KERNEL_CODE`, `KERNEL_DATA`, `KERNEL_STACK`, `USER_CODE`, `USER_DATA`, `USER_STACK`); `gdt::sgdt` and `gdt::entries` read back the GDTR and the live descriptors. A TSS later is one more row: the GDTR limit and the copy size follow the array's length.
+`arch/x86/gdt/` replaces the GDT GRUB left behind, first thing in `kmain`: `descriptor.rs` encodes and decodes a `Descriptor` and holds the access byte and flag values, `guard.rs` checks where the table would land, and `mod.rs` holds the selectors, the table and the code that loads and reads it. The table is one array: the null descriptor, then kernel code, data and stack (ring 0) and user code, data and stack (ring 3), all flat (base 0, limit 4 GiB). `gdt::init` copies it to `0x800` (ADR 0004), `lgdt`s it, loads `DS`/`ES`/`FS`/`GS` with `KERNEL_DATA` and `SS` with `KERNEL_STACK`, and reloads `CS` with `KERNEL_CODE` through a far return. Before copying, it refuses if the table would overlap the Multiboot information structure or the Kernel image (its physical bounds). The Segment selectors are exported constants (`KERNEL_CODE`, `KERNEL_DATA`, `KERNEL_STACK`, `USER_CODE`, `USER_DATA`, `USER_STACK`); `gdt::sgdt` and `gdt::entries` read back the GDTR and the live descriptors. A TSS later is one more row: the GDTR limit and the copy size follow the array's length.
 
 ### VGA and Terminals
 
@@ -105,7 +108,7 @@ The lock rule: the Terminals' lock is a leaf. Nothing else is locked or printed 
 ### Support modules
 
 - `sync.rs`: a hand-written busy-wait `SpinLock`. Shared mutable state lives behind it, never in a `static mut`. It does not disable interrupts (nothing runs in interrupt context yet).
-- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP and EBP, `reboot`'s `lidt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001. `mod.rs` only declares the submodules and re-exports their functions, so callers keep writing `x86::halt_forever`, `x86::esp`, and so on. `cpu.rs` has `disable_interrupts` and `halt_forever`; `port.rs` the port I/O; `gdt/` the GDT (see GDT); `stack.rs` the Kernel stack's bounds, a copy of its live words and a checked read of one word; `reset.rs` has `reboot`: it waits (a bounded number of status reads) for the 8042 keyboard controller's input buffer to empty, sends it `0xFE` to pulse the CPU reset line, and if that does nothing loads an empty IDT and raises `int3`, a triple fault.
+- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP and EBP, `reboot`'s `lidt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001. `mod.rs` only declares the submodules and re-exports their functions, so callers keep writing `x86::halt_forever`, `x86::esp`, and so on. `cpu.rs` has `disable_interrupts`, `halt_forever` and the CR0 and CR3 reads; `image.rs` the Kernel image's physical bounds and the Boot stub's Page Directory; `port.rs` the port I/O; `gdt/` the GDT (see GDT); `stack.rs` the Kernel stack's bounds, a copy of its live words and a checked read of one word; `reset.rs` has `reboot`: it waits (a bounded number of status reads) for the 8042 keyboard controller's input buffer to empty, sends it `0xFE` to pulse the CPU reset line, and if that does nothing loads an empty IDT and raises `int3`, a triple fault.
 - `drivers/serial.rs`: COM1 (16550) output, compiled in test builds only.
 
 ### Tests

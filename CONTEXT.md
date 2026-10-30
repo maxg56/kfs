@@ -14,6 +14,10 @@ _Avoid_: OS, system
 The minimal assembly entry that carries the Multiboot header, sets up a stack and hands control to the Kernel's Rust entry point.
 _Avoid_: Bootloader, loader, start code
 
+**Higher half**:
+The Kernel's virtual addresses from `0xC0000000` up: it runs there, at its physical address plus `0xC0000000`.
+_Avoid_: Upper memory, high memory
+
 ### CPU
 
 **GDT**:
@@ -23,6 +27,16 @@ _Avoid_: Segment table, descriptor table (alone)
 **Segment selector**:
 The 16-bit value loaded into a segment register: a GDT index shifted left by 3, plus the requested ring in the low 2 bits.
 _Avoid_: Segment, selector index
+
+### Memory
+
+**Page Directory**:
+The top-level paging structure CR3 points to: 1024 entries, each mapping 4 MiB of virtual addresses through a Page Table.
+_Avoid_: PML, page map
+
+**Page Table**:
+A second-level paging structure: 1024 entries, each mapping one 4 KiB page of virtual addresses onto physical memory.
+_Avoid_: PT (alone), mapping table
 
 ### Output
 

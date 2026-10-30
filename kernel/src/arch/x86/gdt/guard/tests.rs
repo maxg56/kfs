@@ -19,6 +19,9 @@ fn the_table_must_not_overwrite_the_multiboot_info_or_the_kernel() {
     assert_eq!(info(u32::MAX), None);
 
     let kernel = Some("kfs: the GDT at 0x800 would overwrite the Kernel");
-    assert_eq!(conflict(KERNEL_START - 8..KERNEL_START + 8, 0x9500), kernel);
-    assert_eq!(conflict(KERNEL_START - SIZE..KERNEL_START, 0x9500), None);
+    let image = kernel_image();
+    assert_eq!(conflict(image.start - 8..image.start + 8, 0x9500), kernel);
+    assert_eq!(conflict(image.end - 8..image.end + 8, 0x9500), kernel);
+    assert_eq!(conflict(image.start - SIZE..image.start, 0x9500), None);
+    assert_eq!(conflict(image.end..image.end + SIZE, 0x9500), None);
 }

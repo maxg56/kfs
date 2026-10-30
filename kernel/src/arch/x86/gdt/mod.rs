@@ -69,7 +69,7 @@ pub fn init(multiboot_info: u32) -> Result<(), &'static str> {
     };
     // SAFETY: `ADDRESS..ADDRESS + SIZE` is free conventional memory (the BIOS data area
     // ends at 0x500) that neither the Kernel nor the Multiboot information uses (checked
-    // above), and paging is off.
+    // above), and the Boot stub maps the first 4 MiB onto themselves.
     unsafe {
         core::ptr::copy_nonoverlapping(TABLE.as_ptr(), ADDRESS as *mut Descriptor, TABLE.len())
     };
@@ -113,8 +113,8 @@ pub fn entries() -> impl Iterator<Item = Descriptor> {
     let Gdtr { limit, base } = sgdt();
     let table = base as *const Descriptor;
     (0..(limit as usize + 1) / size_of::<Descriptor>()).map(move |i| {
-        // SAFETY: the GDTR covers `limit + 1` readable bytes at `base` (identity
-        // mapped, paging is off); GRUB's table may not be 8-byte aligned.
+        // SAFETY: the GDTR covers `limit + 1` readable bytes at `base`, in the identity
+        // mapped first 4 MiB; GRUB's table may not be 8-byte aligned.
         unsafe { table.add(i).read_unaligned() }
     })
 }

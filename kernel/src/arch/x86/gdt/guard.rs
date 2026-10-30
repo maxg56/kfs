@@ -2,19 +2,18 @@
 
 use core::ops::Range;
 
+use crate::arch::x86::kernel_image;
+
 /// Bytes of the Multiboot v1 information structure, through its last (framebuffer) field.
 const MULTIBOOT_INFO_SIZE: u32 = 0x74;
 
-/// Where GRUB loads the Kernel image (linker.ld); it runs up from there.
-const KERNEL_START: u32 = 0x10_0000;
-
 /// What a table at `gdt` would overwrite, if anything, given the Multiboot information
-/// structure's address.
+/// structure's address; both are physical, like the Kernel image's bounds it checks.
 pub(super) fn conflict(gdt: Range<u32>, multiboot_info: u32) -> Option<&'static str> {
     let info = multiboot_info..multiboot_info.saturating_add(MULTIBOOT_INFO_SIZE);
     if overlaps(&gdt, &info) {
         Some("kfs: the GDT at 0x800 would overwrite the Multiboot info")
-    } else if overlaps(&gdt, &(KERNEL_START..u32::MAX)) {
+    } else if overlaps(&gdt, &kernel_image()) {
         Some("kfs: the GDT at 0x800 would overwrite the Kernel")
     } else {
         None
