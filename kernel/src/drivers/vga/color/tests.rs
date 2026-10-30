@@ -18,6 +18,7 @@ fn a_color_is_found_by_its_index_or_its_name() {
         );
     }
     assert_eq!(Color::from_index(16), None);
+    assert!(Color::all().map(|color| color as u32).eq(0..16));
     assert_eq!(Color::from_name("light-grey"), Some(Color::LightGrey));
     assert_eq!(Color::from_name("yellow"), Some(Color::Yellow));
     for name in ["", "LightGrey", "Yellow", "light grey", "grey"] {

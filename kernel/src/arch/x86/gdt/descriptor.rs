@@ -57,6 +57,11 @@ impl Descriptor {
         (self.0 >> 52 & 0xF) as u8
     }
 
+    /// The P bit: an absent descriptor faults when a segment register loads it.
+    pub fn present(self) -> bool {
+        self.access() & 1 << 7 != 0
+    }
+
     /// Descriptor privilege level: the ring allowed to use the segment.
     pub fn dpl(self) -> u8 {
         self.access() >> 5 & 0b11

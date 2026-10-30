@@ -37,16 +37,19 @@ fn write_gdt(only: Option<usize>, out: &mut dyn fmt::Write) -> fmt::Result {
     let shown = |&(index, _): &(usize, _)| only.is_none_or(|only| only == index);
     for (index, d) in x86::gdt::entries().enumerate().filter(shown) {
         let access = d.access();
-        // Access byte: S(4) tells code/data from system; E(3) code from data; RW(1) is
-        // readable for code, writable for data.
+        // Access byte: an absent descriptor (P clear) is unusable whatever its type; S(4)
+        // tells code/data from system; E(3) code from data; RW(1) is readable for code,
+        // writable for data.
         let (kind, rights) = match (
+            d.present(),
             access & 1 << 4 != 0,
             access & 1 << 3 != 0,
             access & 1 << 1 != 0,
         ) {
-            (false, _, _) => ("system", "---"),
-            (true, true, readable) => ("code", if readable { "r-x" } else { "--x" }),
-            (true, false, writable) => ("data", if writable { "rw-" } else { "r--" }),
+            (false, _, _, _) => ("absent", "---"),
+            (true, false, _, _) => ("system", "---"),
+            (true, true, true, readable) => ("code", if readable { "r-x" } else { "--x" }),
+            (true, true, false, writable) => ("data", if writable { "rw-" } else { "r--" }),
         };
         writeln!(
             out,

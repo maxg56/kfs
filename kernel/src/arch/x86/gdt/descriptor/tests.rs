@@ -9,4 +9,8 @@ fn a_descriptor_decodes_what_it_encodes() {
     assert_eq!(d.access(), 0xF2);
     assert_eq!(d.flags(), 0x4);
     assert_eq!(d.dpl(), 3);
+    assert!(d.present());
+    // The same descriptor with P cleared, and the null one.
+    assert!(!Descriptor::new(0x1234_5678, 0xA_BCDE, 0x72, 0x4).present());
+    assert!(!Descriptor::NULL.present());
 }

@@ -17,26 +17,6 @@ const ART: [(&str, Color); 8] = [
     (r"      |__/|________/", Color::LightGrey),
 ];
 
-/// Every VGA colour, in palette order.
-const PALETTE: [Color; 16] = [
-    Color::Black,
-    Color::Blue,
-    Color::Green,
-    Color::Cyan,
-    Color::Red,
-    Color::Magenta,
-    Color::Brown,
-    Color::LightGrey,
-    Color::DarkGrey,
-    Color::LightBlue,
-    Color::LightGreen,
-    Color::LightCyan,
-    Color::LightRed,
-    Color::LightMagenta,
-    Color::Yellow,
-    Color::White,
-];
-
 /// Columns each palette colour takes.
 const SWATCH: &str = "    ";
 
@@ -47,7 +27,7 @@ pub fn show() {
         kprintln!("{}", line);
     }
     kprintln!();
-    for color in PALETTE {
+    for color in Color::all() {
         set_color(ColorCode::new(Color::Black, color));
         kprint!("{}", SWATCH);
     }

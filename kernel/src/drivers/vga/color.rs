@@ -43,6 +43,11 @@ impl Color {
         (Self::White, "white"),
     ];
 
+    /// Every colour, in palette order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        Self::NAMES.into_iter().map(|(color, _)| color)
+    }
+
     /// The colour numbered `index` in the palette, 0 to 15.
     pub fn from_index(index: u32) -> Option<Self> {
         Self::NAMES.get(index as usize).map(|&(color, _)| color)

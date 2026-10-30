@@ -1,4 +1,12 @@
+use core::fmt::Write as _;
+
+use super::*;
+
 #[test_case]
-fn trivial_assertion() {
-    assert_eq!(1 + 1, 2);
+fn a_buffer_keeps_what_fits_and_refuses_the_rest() {
+    let mut out = Buffer::<4>::default();
+    assert_eq!(out.write_str("kfs"), Ok(()));
+    assert_eq!(out.write_str("42"), Err(fmt::Error));
+    assert_eq!(out.write_str("!"), Ok(()));
+    assert_eq!(out.as_str(), "kfs!");
 }

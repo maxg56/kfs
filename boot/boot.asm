@@ -27,6 +27,8 @@ _start:
     mov esp, stack_top
     cld                                    ; the ABI requires DF=0; Multiboot doesn't promise it
     xor ebp, ebp                           ; kmain saves this EBP: 0 ends the stack trace's walk
+    sub esp, 8                             ; with the 8 bytes of arguments, ESP is 16-aligned at
+                                           ; the call, as the target's data layout (S128) assumes
     push ebx                               ; kmain(magic, info): cdecl pushes right to left
     push eax
     call kmain                             ; never returns

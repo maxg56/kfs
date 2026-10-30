@@ -86,3 +86,19 @@ fn a_live_trace_walks_through_nested_calls() {
     let same = rets().map(|ret| rets().filter(|&r| r == ret).count()).max();
     assert!(same >= Some(DEPTH), "{}", out.as_str());
 }
+
+#[test_case]
+fn kmain_is_called_with_a_16_byte_aligned_stack() {
+    // The Boot stub's alignment, checked here as it walks the same EBP chain as the trace.
+    // Up the chain to `kmain`'s frame, the one that saved the Boot stub's EBP 0.
+    let mut ebp = x86::ebp();
+    while let Some(caller) = x86::stack_word(ebp).filter(|&caller| caller != 0) {
+        ebp = caller as usize;
+    }
+    // `[ebp + 8]` is `kmain`'s first argument, where ESP was at the `call`.
+    assert!((ebp + 8).is_multiple_of(16), "kmain's EBP {ebp:#x}");
+    assert_eq!(
+        x86::stack_word(ebp + 8),
+        Some(crate::MULTIBOOT_BOOTLOADER_MAGIC)
+    );
+}

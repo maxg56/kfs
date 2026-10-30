@@ -103,7 +103,7 @@ def steps(m):
     yield "stack", ('"kfs> stack", then a dump and trace like F12\'s, the last frame being kmain\'s, its ebp a few '
                     'words below the top; then "kfs> "')
     m.type("gdt"); m.keys("ret")
-    yield "gdt", ('"kfs> gdt", then "GDTR base=0x00000800 limit=0x0037" and 7 lines: "0 0x00 ... system ---", '
+    yield "gdt", ('"kfs> gdt", then "GDTR base=0x00000800 limit=0x0037" and 7 lines: "0 0x00 ... absent ---", '
                   '"1 0x08 base=0x00000000 limit=0xfffff G=4K DPL=0 code r-x", 0x10 and 0x18 "DPL=0 data rw-", '
                   '0x23 "DPL=3 code r-x", 0x2b and 0x33 "DPL=3 data rw-"; then "kfs> "')
     m.type("help gdt"); m.keys("ret")

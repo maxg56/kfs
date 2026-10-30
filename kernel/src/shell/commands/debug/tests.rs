@@ -7,7 +7,7 @@ fn gdt_shows_the_gdtr_and_each_descriptor_decoded() {
     super::super::run("gdt", &mut out);
     let expected = [
         "GDTR base=0x00000800 limit=0x0037",
-        "0 0x00 base=0x00000000 limit=0x00000 G=1B DPL=0 system ---",
+        "0 0x00 base=0x00000000 limit=0x00000 G=1B DPL=0 absent ---",
         "1 0x08 base=0x00000000 limit=0xfffff G=4K DPL=0 code r-x",
         "2 0x10 base=0x00000000 limit=0xfffff G=4K DPL=0 data rw-",
         "3 0x18 base=0x00000000 limit=0xfffff G=4K DPL=0 data rw-",
