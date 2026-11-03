@@ -1,0 +1,24 @@
+//! A byte slice over mapped Kernel space, for the Kernel heap.
+
+use super::{KERNEL_SPACE, WRITABLE, check, lookup};
+
+/// The `len` bytes of Kernel space at `start`, if every Page they touch is mapped writable.
+///
+/// # Safety
+///
+/// The caller is the range's one owner: no other slice or reference to `start..start + len`
+/// lives while the returned one does, and the range isn't unmapped meanwhile (ADR 0011).
+pub unsafe fn kernel_bytes(start: u32, len: u32) -> Option<&'static mut [u8]> {
+    let end = start.checked_add(len)?;
+    let writable =
+        |page| check(page).is_ok() && lookup(page).is_some_and(|e| e.flags() & WRITABLE != 0);
+    if !KERNEL_SPACE.contains(&start)
+        || end > KERNEL_SPACE.end
+        || !(start & !0xFFF..end).step_by(4096).all(writable)
+    {
+        return None;
+    }
+    // SAFETY: every Page of `start..end` is mapped writable Kernel memory, outside the image
+    // (`check`), and any bits are valid bytes; the caller owns the range, by its contract.
+    Some(unsafe { core::slice::from_raw_parts_mut(start as *mut u8, len as usize) })
+}

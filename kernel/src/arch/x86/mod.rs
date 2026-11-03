@@ -14,6 +14,6 @@ pub use cpu::{CR0_PG, CR0_WP};
 pub use cpu::{Registers, cr0, cr2, cr3, eflags, halt_forever, registers};
 #[cfg(test)]
 pub use image::CONVENTIONAL_END;
-pub use image::{kernel_image, symbol_table, with_identity};
+pub use image::{KERNEL_VMA, kernel_image, symbol_table, with_identity};
 pub use reset::reboot;
 pub use stack::{copy_stack, ebp, esp, stack_bounds, stack_word};

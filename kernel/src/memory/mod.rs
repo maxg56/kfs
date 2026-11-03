@@ -1,11 +1,15 @@
 // Paging and the Kernel heaps (KFS-3) are the callers outside the tests.
 #![cfg_attr(not(test), allow(dead_code))]
 
+mod blocks;
 mod frames;
+mod heap;
 mod pages;
 
 use frames::{FrameAllocator, WORDS};
 pub use frames::{FrameError, Stats};
+#[allow(unused_imports)] // no caller outside the tests yet
+pub use heap::{HeapError, kbrk, kfree, kmalloc, ksize};
 #[allow(unused_imports)] // no caller outside the tests yet
 pub use pages::{
     MapError, Page, USER, VirtAddr, WRITABLE, alloc_page, free_page, map, translate, unmap,

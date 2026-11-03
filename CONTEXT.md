@@ -66,6 +66,10 @@ _Avoid_: E820 (alone), RAM layout
 A 4 KiB-aligned block of physical memory, the unit the Physical memory manager hands out.
 _Avoid_: Physical page, block
 
+**Kernel heap**:
+The physically contiguous region of Kernel space after the Kernel image, grown Page by Page with `kbrk` and carved into blocks by `kmalloc`; the space above it is left to `vmalloc`.
+_Avoid_: Heap (alone), kernel memory
+
 **Physical memory manager**:
 The bitmap of every Frame below 4 GiB (one bit each, 1 = used) that hands out free Frames of usable RAM.
 _Avoid_: PMM, frame allocator (alone)

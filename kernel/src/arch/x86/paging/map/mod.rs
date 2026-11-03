@@ -1,5 +1,7 @@
 //! Mapping single Pages in the Kernel's Page Directory, and the address spaces they fall in.
 
+mod bytes;
+
 use core::arch::asm;
 use core::ops::Range;
 
@@ -8,6 +10,8 @@ use super::{KERNEL_VMA, lookup, split, view};
 use crate::arch::x86::cpu::load_cr3;
 use crate::arch::x86::{cr3, kernel_image};
 use crate::sync::SpinLock;
+
+pub use bytes::kernel_bytes;
 
 /// The first MiB, mapped onto itself for good (GDT, VGA buffer); supervisor.
 #[cfg_attr(not(test), allow(dead_code))] // no caller outside the tests yet

@@ -11,7 +11,8 @@ pub use entry::{ACCESSED, DIRTY, PRESENT};
 pub use entry::{ENTRIES, Entry, PageDirectory, PageTable, USER, WRITABLE, split};
 #[allow(unused_imports)] // no caller outside the tests yet
 pub use map::{
-    GUARD, IDENTITY, KERNEL_SPACE, MapError, RECURSIVE_SPACE, USER_SPACE, map, translate, unmap,
+    GUARD, IDENTITY, KERNEL_SPACE, MapError, RECURSIVE_SPACE, USER_SPACE, kernel_bytes, map,
+    translate, unmap,
 };
 
 use super::cpu::load_cr3;
