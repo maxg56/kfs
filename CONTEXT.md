@@ -74,6 +74,10 @@ _Avoid_: History, backlog
 
 ### Errors
 
+**Symbol table**:
+The sorted function addresses and names the Kernel carries, built from the linked Kernel by `tools/symbols.py` and linked back in by a second link (ADR 0008); the stack trace uses it to name each frame's function.
+_Avoid_: Debug info, symbol file
+
 **Kernel panic**:
 A fatal error: the Kernel shows the reason, the registers and a stack trace on Terminal 1, then halts for good.
 _Avoid_: Crash, fatal error, oops

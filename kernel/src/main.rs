@@ -13,6 +13,7 @@ mod multiboot;
 mod panic;
 mod shell;
 mod stack;
+mod symbols;
 mod sync;
 mod terminal;
 #[cfg(test)]

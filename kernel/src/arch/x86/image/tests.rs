@@ -36,3 +36,10 @@ fn with_identity_reads_only_conventional_memory() {
     assert_eq!(with_identity(kernel_image().start, 4, |_| ()), None);
     assert_eq!(with_identity(u32::MAX, 2, |_| ()), None);
 }
+
+#[test_case]
+fn the_symbol_table_lies_in_the_image() {
+    let table = symbol_table();
+    let start = table.as_ptr() as u32 - KERNEL_VMA;
+    assert!(start + table.len() as u32 <= kernel_image().end);
+}

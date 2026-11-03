@@ -23,6 +23,8 @@ SECTIONS
     .text ALIGN(4K) : AT(ADDR(.text) - KERNEL_VMA)
     {
         *(.text .text.*)
+        /* Ends the last function for the Symbol table (tools/symbols.py). */
+        kernel_text_end = .;
     }
 
     .rodata ALIGN(4K) : AT(ADDR(.rodata) - KERNEL_VMA)
@@ -30,6 +32,9 @@ SECTIONS
         *(.rodata .rodata.*)
         /* Statics holding pointers; read-only since we link statically. */
         *(.data.rel.ro .data.rel.ro.*)
+        /* The Symbol table (boot/symbols.asm), last: its size moves only what follows .text,
+           so the two links of ADR 0008 give every function the same address. */
+        KEEP(*(.symbols))
     }
 
     .data ALIGN(4K) : AT(ADDR(.data) - KERNEL_VMA)

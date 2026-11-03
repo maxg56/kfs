@@ -89,8 +89,9 @@ def steps(m):
     yield "f12", ('on the line after "kfs> deux", "ESP 0x... EBP 0x... stack 0x...-0x..., N bytes used", then rows "0x...: " of four 8-digit hex '
                   'words, addresses 16 bytes apart, "--------" for words below ESP; "<- EBP" on the row holding EBP '
                   'if it is among them; then "... N more rows up to 0x..." (or a last row ending with 2badb002 and '
-                  'the Multiboot info address, kmain\'s arguments); then "#0 ret=0x... ebp=0x..." lines numbered '
-                  'from 0, EBPs increasing, the last one being kmain\'s frame, its ebp a few words below the top; then '
+                  'the Multiboot info address, kmain\'s arguments); then "#0 ret=0x... ebp=0x... name+0x..." lines numbered '
+                  'from 0, EBPs increasing, each with the function it returns into ("kernel::input::dispatch+0x90", '
+                  'a long name shows its end after "..", never wrapping), kmain\'s frame named "kmain+0x..." and, after it, "higher_half+0x..."; then '
                   '"kfs> deux" again, the pending line kept')
     m.keys("f3"); m.type("help"); m.keys("ret")
     yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, echo, '
@@ -98,8 +99,8 @@ def steps(m):
     m.type("clear"); m.keys("ret")
     yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
     m.type("stack"); m.keys("ret")
-    yield "stack", ('"kfs> stack", then a dump and trace like F12\'s, the last frame being kmain\'s, its ebp a few '
-                    'words below the top; then "kfs> "')
+    yield "stack", ('"kfs> stack", then a dump and trace like F12\'s, the frames named as in F12\'s, '
+                    'ending with kmain and higher_half; then "kfs> "')
     m.type("gdt"); m.keys("ret")
     yield "gdt", ('"kfs> gdt", then "GDTR base=0x00000800 limit=0x0037" and 7 lines: "0 0x00 ... absent ---", '
                   '"1 0x08 base=0x00000000 limit=0xfffff G=4K DPL=0 code r-x", 0x10 and 0x18 "DPL=0 data rw-", '
@@ -137,7 +138,7 @@ def steps(m):
     yield "panic", ('"kfs> panic", then "kernel panic: requested from the Shell at src/shell/commands/debug.rs:..." '
                     'in red; three light grey rows "EAX=... EBX=... ECX=... EDX=... ESI=... EDI=...", '
                     '"ESP=... EBP=... EIP=-------- EFLAGS=...", "CR0=... CR2=... CR3=..." (8 hex digits each, '
-                    'CR0 odd: protected mode); then "#0 ret=0x... ebp=0x..." lines, EBPs increasing; nothing after: the '
+                    'CR0 odd: protected mode); then "#0 ret=0x... ebp=0x... name+0x..." lines, EBPs increasing, the first ones "__rustc::rust_begin_unwind", "core::panicking::panic_fmt", "kernel::shell::commands::debug::panic"; nothing after: the '
                     '"x" typed next never shows')
 
 

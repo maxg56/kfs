@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::drivers::vga::WIDTH;
+use crate::symbols::tests::encode;
 use crate::testing::Buffer;
 
 #[test_case]
@@ -15,9 +17,17 @@ const BASE: usize = 0x0010_0000;
 
 /// Walks a fake stack of `words` at [`BASE`] from `ebp`.
 fn walk_fake(words: &[u32], ebp: usize) -> Buffer<512> {
+    walk_named(words, ebp, &Table::new(&[]))
+}
+
+/// [`walk_fake`], naming functions from `names`.
+fn walk_named(words: &[u32], ebp: usize, names: &Table) -> Buffer<512> {
     let mut out = Buffer::default();
     let top = BASE + size_of_val(words);
-    walk(&mut out, ebp, BASE, top, |addr| words[(addr - BASE) / 4]).unwrap();
+    walk(&mut out, names, ebp, BASE, top, |addr| {
+        words[(addr - BASE) / 4]
+    })
+    .unwrap();
     out
 }
 
@@ -101,4 +111,72 @@ fn kmain_is_called_with_a_16_byte_aligned_stack() {
         x86::stack_word(ebp + 8),
         Some(crate::MULTIBOOT_BOOTLOADER_MAGIC)
     );
+}
+
+#[test_case]
+fn a_known_function_is_named_with_its_offset() {
+    let mut buf = [0; 512];
+    let names = encode(
+        &[(0x0010_1a00, "kernel::first"), (0x0010_1b00, "")],
+        &mut buf,
+    );
+    let out = walk_named(&two_frames(0), BASE + 8, &names);
+    let mut lines = out.as_str().lines();
+    // Frame 0 returns to 0x101aaa, frame 1 to 0x101bbb, past the end of the symbols.
+    assert_eq!(
+        lines.next(),
+        Some("#0 ret=0x00101aaa ebp=0x00100008 kernel::first+0xaa")
+    );
+    assert_eq!(lines.next(), Some("#1 ret=0x00101bbb ebp=0x00100018"));
+}
+
+#[test_case]
+fn a_return_just_past_a_function_is_named_after_that_function() {
+    let mut buf = [0; 512];
+    let names = encode(&[(0x0010_1a00, "caller"), (0x0010_1aaa, "next")], &mut buf);
+    let out = walk_named(&two_frames(0), BASE + 8, &names);
+    // The call was the caller's last instruction, so 0x101aaa is `next`'s address.
+    assert!(
+        out.as_str()
+            .starts_with("#0 ret=0x00101aaa ebp=0x00100008 caller+0xaa\n")
+    );
+}
+
+#[test_case]
+fn a_long_name_is_cut_to_fit_the_line() {
+    const LONG: &str =
+        "kernel::a_module::another_module::a_type::a_very_long_function_name_indeed_yes";
+    let mut buf = [0; 512];
+    let names = encode(&[(0x0010_1a00, LONG), (0x0010_1b00, "")], &mut buf);
+    let out = walk_named(&two_frames(0), BASE + 8, &names);
+    let line = out.as_str().lines().next().unwrap();
+    assert_eq!(line.len(), WIDTH - 1, "{line}");
+    assert!(
+        line.contains(" ..") && line.ends_with("on_name_indeed_yes+0xaa"),
+        "{line}"
+    );
+}
+
+#[test_case]
+fn the_live_trace_names_the_function_that_called_it() {
+    let mut buf = [0; 512];
+    let me = outer as *const () as u32;
+    let names = encode(&[(me, "outer"), (me + 0x1000, "")], &mut buf);
+    let mut out = Buffer::default();
+    outer(&names, &mut out);
+    let first = out.as_str().lines().next().unwrap();
+    assert!(first.contains(" outer+0x"), "{first}");
+}
+
+/// Calls [`inner`], whose frame #0 returns into this function.
+#[inline(never)]
+fn outer(names: &Table, out: &mut Buffer<512>) {
+    inner(names, out);
+    // Keeps the call above from becoming a jump, which would drop this frame.
+    core::hint::black_box(out);
+}
+
+#[inline(never)]
+fn inner(names: &Table, out: &mut Buffer<512>) {
+    trace_with(x86::ebp(), names, out).unwrap();
 }

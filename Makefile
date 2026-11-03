@@ -9,6 +9,7 @@ CARGO_DIR     := $(BUILD_DIR)/cargo
 ISO_DIR       := $(BUILD_DIR)/iso
 KERNEL        := $(CARGO_DIR)/i686-kfs/$(PROFILE)/kernel
 PROFILE_STAMP := $(BUILD_DIR)/profile
+SYMBOLS       := $(abspath $(BUILD_DIR)/symbols.bin)
 
 # The target comes from .cargo/config.toml.
 CARGO_FLAGS   := --manifest-path kernel/Cargo.toml --target-dir $(CARGO_DIR)
@@ -22,6 +23,7 @@ GRUB_MKRESCUE ?= grub-mkrescue
 GRUB_DIR      ?= /usr/lib/grub/i386-pc
 GRUB_SLIM     := --fonts= --locales= --themes= --compress=xz
 OBJCOPY       ?= objcopy
+NM            ?= nm
 GRUB_LOG      := $(BUILD_DIR)/grub-mkrescue.log
 ISO_MAX_BYTES := 10000000
 QEMU          := qemu-system-i386 -cdrom $(NAME)
@@ -43,10 +45,16 @@ $(NAME): $(KERNEL) boot/grub.cfg $(PROFILE_STAMP)
 	@test $$(stat -c%s $@) -le $(ISO_MAX_BYTES) \
 		|| { echo "$@ is over $(ISO_MAX_BYTES) bytes"; exit 1; }
 
-# Always ask cargo; it only relinks (and so only bumps the mtime) when Rust,
-# boot.asm or linker.ld changed (see kernel/build.rs).
+# Always ask cargo; it only relinks (and so only bumps the mtime) when Rust, boot.asm,
+# linker.ld or the Symbol table changed (see kernel/build.rs). Linked twice (ADR 0008): the
+# first link, with the previous table (or none), gives the functions their addresses; the
+# table built from it goes into the second. Functions precede the table, so they don't move.
 $(KERNEL): FORCE
-	@cargo build --quiet $(CARGO_FLAGS)
+	@mkdir -p $(BUILD_DIR)
+	@test -e $(SYMBOLS) || : > $(SYMBOLS)
+	@KFS_SYMBOLS=$(SYMBOLS) cargo build --quiet $(CARGO_FLAGS)
+	@NM=$(NM) python3 -B tools/symbols.py $(KERNEL) $(SYMBOLS)
+	@KFS_SYMBOLS=$(SYMBOLS) cargo build --quiet $(CARGO_FLAGS)
 
 # Rewritten only when PROFILE changes, so switching profiles rebuilds the ISO.
 $(PROFILE_STAMP): FORCE

@@ -11,11 +11,24 @@ unsafe extern "C" {
     static kernel_start: u8;
     static kernel_end: u8;
     static boot_page_directory: u8;
+    // Bracket the Symbol table (boot/symbols.asm).
+    static symbol_table_start: u8;
+    static symbol_table_end: u8;
 }
 
 /// The image's physical bounds, .bss included.
 pub fn kernel_image() -> Range<u32> {
     &raw const kernel_start as u32..&raw const kernel_end as u32
+}
+
+/// The Symbol table's bytes: empty in a build made without symbols (see `symbols`).
+pub fn symbol_table() -> &'static [u8] {
+    let start = &raw const symbol_table_start;
+    let len = &raw const symbol_table_end as usize - start as usize;
+    // SAFETY: the linker places `start..start + len` in .rodata, inside the image: mapped
+    // for the Kernel's whole run, read-only and fully initialised (the bytes of the file
+    // boot/symbols.asm includes), and any bits are valid bytes.
+    unsafe { core::slice::from_raw_parts(start, len) }
 }
 
 /// Physical address of the Boot stub's Page Directory.

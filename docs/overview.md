@@ -16,7 +16,7 @@ The root [`README.md`](../README.md) is the short quick-start; this file goes de
 
 ## Prerequisites
 
-Arch package names (see the README): `rustup nasm grub xorriso mtools qemu-system-x86 gdb`. Also `python3` for `make checklist`. `rust-toolchain.toml` pins `nightly-2026-09-30` with `rust-src`; rustup installs it on first build. `build-std` and custom target specs need nightly (`.cargo/config.toml`).
+Arch package names (see the README): `rustup nasm grub xorriso mtools qemu-system-x86 gdb`. Also `python3` (for `make`, which builds the Symbol table, and `make checklist`). `rust-toolchain.toml` pins `nightly-2026-09-30` with `rust-src`; rustup installs it on first build. `build-std` and custom target specs need nightly (`.cargo/config.toml`).
 
 On distros with `grub2-*` tools, override `GRUB_MKRESCUE` and `GRUB_DIR`.
 
@@ -32,20 +32,23 @@ On distros with `grub2-*` tools, override `GRUB_MKRESCUE` and `GRUB_DIR`.
 | `make checklist` | Boots the ISO, types the manual-test steps through the QEMU monitor and saves a screenshot per step in `build/checklist/` (`tools/checklist.py`) |
 | `make clean` / `fclean` / `re` | Remove `build/`; also remove `kfs.iso`; `fclean` then `all` |
 
-`PROFILE=release make` builds an optimised Kernel (`PROFILE` must be `debug` or `release`); changing it rebuilds the ISO. `KFS_TEST_TIMEOUT` (seconds, default 60) bounds a test run.
+`make` links the Kernel twice: the second link carries the Symbol table built from the first (ADR 0008), so a clean build takes one extra link and a build with nothing changed none. `PROFILE=release make` builds an optimised Kernel (`PROFILE` must be `debug` or `release`); changing it rebuilds the ISO. `KFS_TEST_TIMEOUT` (seconds, default 60) bounds a test run.
 
 ## Repository layout
 
 ```
 boot/boot.asm       Boot stub (NASM): Multiboot header, paging on, stack, call into kmain
+boot/symbols.asm    Includes the Symbol table (build/symbols.bin) as read-only data
 boot/grub.cfg       GRUB menu: one entry, no timeout
 linker.ld           Linker script: higher half Kernel, physical image bounds
 i686-kfs.json       Custom target spec (soft-float, panic=abort, no red zone, frame pointers: ADR 0005)
 kernel/             The Kernel crate (no dependencies)
-  build.rs          Assembles boot.asm with nasm and links it with lin
+  build.rs          Assembles boot.asm and symbols.asm with nasm and links them with lin
   src/              See below; the drivers are split by part:
     terminal/     The Terminals: mod.rs (API), lines/ (mod.rs, edit.rs), scrollback.rs, terminals.rs, writer.rs
     panic/          Kernel panics and Kernel errors: mod.rs, context.rs
+    memory/         Physical memory manager: mod.rs (Frame, API), frames.rs (bitmap)
+    symbols.rs      The Symbol table lookup (tests in symbols/)
     memory/         Physical memory manager: mod.rs (Frame, API), frames/ (mod.rs bitmap, init.rs)
     arch/x86/       Inline assembly and port I/O: cpu.rs, image.rs, reset.rs, stack.rs, port.rs, gdt/, paging/
     drivers/keyboard/ mod.rs (Key, poll, next_key), decoder.rs, layout.rs, queue.rs
@@ -53,6 +56,7 @@ kernel/             The Kernel crate (no dependencies)
 
 tools/qemu-runner.sh  Cargo runner: boots Kernel ELFs under QEMU, maps exit codes
 tools/checklist.py    Driver for make checklist
+tools/symbols.py      Builds the Symbol table from the linked Kernel (nm), demangling Rust names
 docs/adr/           Architecture decision records
 CONTEXT.md          Domain glossary
 ```
@@ -111,9 +115,13 @@ The lock rule: the Terminals' lock is a leaf. Nothing else is locked or printed 
 
 `stack/` holds two tools: `dump.rs` the stack dump, `trace.rs` the stack trace (below); `mod.rs` keeps the constants they share (the row size, `MAX_FRAMES` and `MAX_ROWS`, which depends on it) and re-exports `dump`, `trace` and `trace_from`. `stack::dump(out: &mut dyn fmt::Write)` writes a header (ESP, EBP, the stack bounds, the bytes in use), then one line per 16-byte row from the row holding ESP up to `stack_top`, four 32-bit words in hex each. Words below ESP in the first row are free stack and show as `--------`; the row holding EBP is marked `<- EBP`. At most 9 rows are printed, nearest ESP first, so the dump and a full trace fit the VGA buffer together after the blank line the dispatcher starts with; a last line counts the rows skipped. It takes no lock and doesn't allocate, so any sink works: the dispatcher passes a `terminal::Writer`, tests a fixed-size `testing::Buffer`. `arch::x86` reads ESP, EBP and the stack bounds, and copies the rows shown into a local array with volatile reads (live frames change under it, so no reference to them is made); the formatting itself is safe Rust over that copy, which tests feed a fake stack.
 
+### Symbol table
+
+`symbols.rs` reads the Symbol table (ADR 0008): `u32 count`, the sorted `u32` addresses, `count + 1` `u32` offsets into the names, the names. `Table::lookup(addr)` binary-searches the addresses and returns the name and the offset into it; an empty name (the end of `.text`), an address before the first symbol and a truncated table find nothing. `symbols::table()` wraps the bytes `arch::x86::symbol_table` returns from two linker symbols, the only `unsafe` involved; a build without a table (`cargo test`) has an empty one. `tools/symbols.py` builds it from `nm --defined-only -n` of the first link (text symbols, v0 Rust names demangled, generic arguments dropped, `kernel_text_end` as the end), and `boot/symbols.asm` includes it in `.rodata`, last, so the second link moves no function.
+
 ### Stack trace
 
-`stack::trace(out)` (`stack/trace.rs`) follows the chain of saved EBPs from the current one and writes one line per frame, `#0 ret=0x... ebp=0x...` (`[ebp + 4]` is the return address, `[ebp]` the caller's EBP), up to `kmain`'s frame; `stack::trace_from(ebp, out)` starts from a given EBP, e.g. one saved at a fault (KFS-4). The walk stops when EBP is 0 (the Boot stub's), leaves the stack, is misaligned or isn't above the previous one, and after 12 frames (enough to reach `kmain` from the Shell in a debug build), so a corrupted chain can't fault or loop. Every function keeps a frame pointer, in release too (ADR 0005). Same rules as the dump: no lock, no allocation, nothing that panics. The walk reads words through a closure and gets the stack bounds as arguments, so tests run it on a fake stack in an array; the live read is `arch::x86::stack_word`, a volatile read of one word that refuses addresses outside the stack or misaligned.
+`stack::trace(out)` (`stack/trace.rs`) follows the chain of saved EBPs from the current one and writes one line per frame, `#0 ret=0x... ebp=0x... name+0x12` (`[ebp + 4]` is the return address, `[ebp]` the caller's EBP; the name is the function holding `ret - 1` in the Symbol table, left out if there is none, and cut to its end behind `..` so the line stays within 79 columns), up to `kmain`'s frame; `stack::trace_from(ebp, out)` starts from a given EBP, e.g. one saved at a fault (KFS-4). The walk stops when EBP is 0 (the Boot stub's), leaves the stack, is misaligned or isn't above the previous one, and after 12 frames (enough to reach `kmain` from the Shell in a debug build), so a corrupted chain can't fault or loop. Every function keeps a frame pointer, in release too (ADR 0005). Same rules as the dump: no lock, no allocation, nothing that panics. The walk reads words through a closure and gets the stack bounds as arguments, so tests run it on a fake stack in an array; the live read is `arch::x86::stack_word`, a volatile read of one word that refuses addresses outside the stack or misaligned.
 
 ### Kernel panics and Kernel errors
 
@@ -132,7 +140,7 @@ A Kernel error is not fatal: `kernel_error!` (like `println!`) prints `kernel er
 ### Support modules
 
 - `sync.rs`: a hand-written busy-wait `SpinLock`. Shared mutable state lives behind it, never in a `static mut`. It does not disable interrupts (nothing runs in interrupt context yet).
-- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP, EBP, the general registers, EFLAGS and CR0/CR2/CR3, `reboot`'s `lidt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001. `mod.rs` only declares the submodules and re-exports their functions, so callers keep writing `x86::halt_forever`, `x86::esp`, and so on. `cpu.rs` has `disable_interrupts`, `halt_forever` and the register reads (`registers`, `eflags`, `cr0`, `cr2`, `cr3`); `image.rs` the Kernel image's physical bounds and the Boot stub's Page Directory; `port.rs` the port I/O; `gdt/` the GDT (see GDT); `stack.rs` the Kernel stack's bounds, a copy of its live words and a checked read of one word; `reset.rs` has `reboot`: it waits (a bounded number of status reads) for the 8042 keyboard controller's input buffer to empty, sends it `0xFE` to pulse the CPU reset line, and if that does nothing loads an empty IDT and raises `int3`, a triple fault.
+- `arch/x86/`: the only place for inline assembly (`cli`, `hlt`, the GDT's `lgdt`/`sgdt`, reading ESP, EBP, the general registers, EFLAGS and CR0/CR2/CR3, `reboot`'s `lidt`) and port I/O (`inb`, `outb`, `outl`), per ADR 0001. `mod.rs` only declares the submodules and re-exports their functions, so callers keep writing `x86::halt_forever`, `x86::esp`, and so on. `cpu.rs` has `disable_interrupts`, `halt_forever` and the register reads (`registers`, `eflags`, `cr0`, `cr2`, `cr3`); `image.rs` the Kernel image's physical bounds, the Symbol table's bytes and the Boot stub's Page Directory; `port.rs` the port I/O; `gdt/` the GDT (see GDT); `stack.rs` the Kernel stack's bounds, a copy of its live words and a checked read of one word; `reset.rs` has `reboot`: it waits (a bounded number of status reads) for the 8042 keyboard controller's input buffer to empty, sends it `0xFE` to pulse the CPU reset line, and if that does nothing loads an empty IDT and raises `int3`, a triple fault.
 - `drivers/serial.rs`: COM1 (16550) output, compiled in test builds only.
 
 ### Tests

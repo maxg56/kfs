@@ -5,7 +5,7 @@ An i386 kernel written from scratch in Rust for the 42 "Kernel From Scratch" ser
 ## Prerequisites (Arch)
 
 ```sh
-sudo pacman -S --needed rustup nasm grub xorriso mtools qemu-system-x86 gdb
+sudo pacman -S --needed python rustup nasm grub xorriso mtools qemu-system-x86 gdb
 ```
 
 `rust-toolchain.toml` pins the nightly; rustup installs it on first build.
@@ -32,7 +32,7 @@ Cargo's future-incompatibility report is turned off in `.cargo/config.toml`: it 
 | ----------- | ------------------------------------------------------------------ |
 | F1-F4       | Makes that Terminal the Active Terminal                            |
 | PgUp / PgDn | Scrolls the Active Terminal through its Scrollback                 |
-| F12         | Prints a hex dump of the Kernel stack, then its frames (EBP chain) |
+| F12         | Prints a hex dump of the Kernel stack, then its frames (EBP chain), each with the function it returns into |
 | Left / Right, Home / End | Moves the cursor in the Shell line                    |
 | Backspace / Delete | Erases the character before / under the cursor              |
 | Up / Down   | Recalls the previous / next line of the Terminal's Command history |
