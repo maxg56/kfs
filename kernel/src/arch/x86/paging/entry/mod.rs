@@ -17,6 +17,7 @@ pub const DIRTY: u32 = 1 << 6;
 /// Bits 12-31: the physical address of the page or of the Page Table.
 const ADDRESS: u32 = !0xFFF;
 
+/// A Page Directory or Page Table entry, as the 32 raw bits the CPU reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(transparent)]
 pub struct Entry(pub u32);
@@ -27,16 +28,19 @@ impl Entry {
         Self(addr & ADDRESS | flags & !ADDRESS | PRESENT)
     }
 
+    /// The 4 KiB-aligned physical address in bits 12-31.
     #[cfg_attr(not(test), allow(dead_code))] // the page API (KFS-3) uses it
     pub fn addr(self) -> u32 {
         self.0 & ADDRESS
     }
 
+    /// The flag bits 0-11, such as [`PRESENT`] and [`WRITABLE`].
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn flags(self) -> u32 {
         self.0 & !ADDRESS
     }
 
+    /// Whether [`PRESENT`] is set; when it is clear the CPU ignores every other bit.
     pub fn present(self) -> bool {
         self.0 & PRESENT != 0
     }

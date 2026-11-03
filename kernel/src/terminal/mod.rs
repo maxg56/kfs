@@ -21,14 +21,18 @@ fn to_vga_byte(c: char) -> u8 {
     }
 }
 
+/// Lines kept above the VGA buffer's `HEIGHT`, that PgUp can scroll back to.
 pub const SCROLLBACK: usize = 100;
 
 const CAPACITY: usize = HEIGHT + SCROLLBACK;
 
+/// Colours of a panic message: red on black.
 pub const PANIC_COLOR: ColorCode = ColorCode::new(Color::Red, Color::Black);
 
+/// Colours of a Kernel error message: yellow on black.
 pub const ERROR_COLOR: ColorCode = ColorCode::new(Color::Yellow, Color::Black);
 
+/// Number of Terminals, reached with F1 to F4.
 pub const COUNT: usize = 4;
 
 /// Sets up the VGA buffer and shows the Active Terminal on it, replacing whatever
@@ -40,10 +44,12 @@ pub fn init() {
     terminals.switch_to(active);
 }
 
+/// Sets the colours of what the Active Terminal prints next.
 pub fn set_color(color: ColorCode) {
     TERMINALS.lock().active().set_color(color);
 }
 
+/// Empties the Active Terminal and shows it on the VGA buffer.
 pub fn clear() {
     let mut terminals = TERMINALS.lock();
     let terminal = terminals.active();
@@ -70,6 +76,7 @@ pub fn echo(key: Key) -> usize {
     terminals.active
 }
 
+/// Starts a new line on the Active Terminal unless the cursor is already at the start of one.
 pub fn fresh_line() {
     let mut terminals = TERMINALS.lock();
     let terminal = terminals.active();
@@ -88,6 +95,7 @@ pub fn rewrite_input(from_col: usize, text: &str, cursor: usize) {
 }
 
 #[cfg(test)]
+/// Test helper: reads back from the VGA buffer the row just above the cursor, i.e. the last line printed.
 pub fn last_printed_line() -> [Cell; WIDTH] {
     let (row, _) = TERMINALS.lock().active().cursor();
     let printed = row - 1; // callers have printed a line, so the cursor is below the first row
@@ -95,6 +103,7 @@ pub fn last_printed_line() -> [Cell; WIDTH] {
 }
 
 #[cfg(test)]
+/// Test helper: runs `f` while holding the Terminals' lock, to test what happens when it is held.
 pub fn with_lock_held(f: fn()) {
     let _terminals = TERMINALS.lock();
     f();
@@ -106,6 +115,7 @@ fn active() -> usize {
 }
 
 #[cfg(test)]
+/// Test helper: the bytes on `row` of the VGA buffer, colours left out.
 pub fn vga_bytes_of_row(row: usize) -> [u8; WIDTH] {
     core::array::from_fn(|col| vga::read_at(row, col).byte)
 }

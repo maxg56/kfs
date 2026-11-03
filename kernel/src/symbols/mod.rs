@@ -8,9 +8,21 @@
 
 use crate::arch::x86;
 
+/// A view of the Symbol table bytes; the layout is in the module docs. It owns nothing,
+/// and a malformed table just finds nothing.
 pub struct Table<'a>(&'a [u8]);
 
 impl<'a> Table<'a> {
+    /// Wraps `bytes` without checking them: [`Self::lookup`] does that on every call.
+    ///
+    /// # Examples
+    ///
+    /// ```ignore
+    /// let table = Table::new(bytes);
+    /// if let Some((name, offset)) = table.lookup(eip) {
+    ///     println!("{name}+{offset:#x}");
+    /// }
+    /// ```
     pub fn new(bytes: &'a [u8]) -> Self {
         Self(bytes)
     }
@@ -50,6 +62,7 @@ impl<'a> Table<'a> {
     }
 }
 
+/// The Symbol table linked into this Kernel; empty when the build made none.
 pub fn table() -> Table<'static> {
     Table::new(x86::symbol_table())
 }

@@ -5,12 +5,26 @@ use crate::arch::x86;
 use crate::kernel_error;
 use crate::shell::parse::parse_number;
 
+/// Dumps the Kernel stack then prints its trace to `out`, as F12 does.
+///
+/// # Errors
+///
+/// [`Usage`] if `args` is not empty.
 pub fn stack(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
     no_args(args)?;
     let _ = crate::stack::dump(out).and_then(|()| crate::stack::trace(out));
     Ok(())
 }
 
+/// Raises a Kernel panic, or with `warn` in `args` only a Kernel error.
+///
+/// # Errors
+///
+/// [`Usage`] if `args` is anything but empty or `warn`.
+///
+/// # Panics
+///
+/// Panics on purpose when `args` is empty: that is the command's job.
 pub fn panic(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
     match optional_arg(args)? {
         None => panic!("requested from the Shell"),
@@ -20,6 +34,14 @@ pub fn panic(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
     Ok(())
 }
 
+/// Writes the GDTR and the live GDT's descriptors to `out`, or only the one at the index in `args`.
+///
+/// The index is a decimal or hexadecimal number. An index past the last descriptor is not an
+/// error: a message saying so is written instead.
+///
+/// # Errors
+///
+/// [`Usage`] if `args` holds more than one word, or a word that is not a number.
 pub fn gdt(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
     let only = match optional_arg(args)? {
         Some(word) => Some(parse_number(word).ok_or(Usage)? as usize),

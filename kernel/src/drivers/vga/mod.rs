@@ -12,7 +12,9 @@ use cursor::{CURSOR_END, CURSOR_START, crtc_read, crtc_write};
 pub use cursor::{cursor_visible, hardware_cursor};
 pub use cursor::{move_cursor, set_cursor_visible};
 
+/// Columns of the text mode.
 pub const WIDTH: usize = 80;
+/// Rows of the text mode.
 pub const HEIGHT: usize = 25;
 
 const BUFFER: *mut u16 = 0xB8000 as *mut u16;
@@ -28,6 +30,11 @@ pub fn init() {
     }
 }
 
+/// The [`Cell`] at `row` and `col`, read back from the VGA buffer.
+///
+/// # Panics
+///
+/// If `row` is not below [`HEIGHT`] or `col` is not below [`WIDTH`].
 #[cfg(test)]
 pub fn read_at(row: usize, col: usize) -> Cell {
     assert!(row < HEIGHT && col < WIDTH);
@@ -36,6 +43,10 @@ pub fn read_at(row: usize, col: usize) -> Cell {
 }
 
 /// Writes `cells` starting at (`row`, `col`), clipped to the end of that row.
+///
+/// # Panics
+///
+/// If `row` is not below [`HEIGHT`] or `col` is not below [`WIDTH`].
 pub fn write_at(row: usize, col: usize, cells: &[Cell]) {
     assert!(row < HEIGHT && col < WIDTH);
     for (i, &cell) in cells.iter().take(WIDTH - col).enumerate() {

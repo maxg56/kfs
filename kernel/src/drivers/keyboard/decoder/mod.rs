@@ -22,6 +22,7 @@ const END: u8 = 0x4F;
 const DOWN: u8 = 0x50;
 const DELETE: u8 = 0x53;
 
+/// Turns the keyboard's scancode stream into [`Key`]s, keeping Shift and the `0xE0` prefix between bytes.
 pub struct Decoder {
     layout: &'static Layout,
     left_shift: bool,
@@ -30,6 +31,7 @@ pub struct Decoder {
 }
 
 impl Decoder {
+    /// A decoder with no key held that types characters through `layout`.
     pub const fn new(layout: &'static Layout) -> Self {
         Self {
             layout,
@@ -39,6 +41,9 @@ impl Decoder {
         }
     }
 
+    /// Consumes one `scancode` and returns the [`Key`] it completes, if any.
+    ///
+    /// Prefix bytes, key releases and Shift itself return `None`.
     pub fn feed(&mut self, scancode: u8) -> Option<Key> {
         if scancode == EXTENDED {
             self.extended = true;

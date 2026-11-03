@@ -14,6 +14,7 @@ pub fn stack_bounds() -> (usize, usize) {
     )
 }
 
+/// The caller's ESP, as the inlined function sees it.
 #[inline(always)]
 pub fn esp() -> usize {
     let esp;

@@ -1,3 +1,11 @@
+/// Splits `line` into the command name and its arguments, with the spaces around both trimmed; `None` if `line` is blank.
+///
+/// # Examples
+///
+/// ```ignore
+/// assert_eq!(parse("  gdt   4  2 "), Some(("gdt", "4  2")));
+/// assert_eq!(parse("   "), None);
+/// ```
 pub fn parse(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
     if line.is_empty() {

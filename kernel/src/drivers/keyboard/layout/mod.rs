@@ -6,6 +6,7 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// The character `scancode` types, with Shift if `shift`, or `None` for a key that types none or a scancode past the table.
     pub(super) fn translate(&self, scancode: u8, shift: bool) -> Option<char> {
         let table = if shift { self.shifted } else { self.plain };
         match table.get(scancode as usize) {
@@ -15,6 +16,7 @@ impl Layout {
     }
 }
 
+/// The US QWERTY layout, for scancode set 1.
 pub const US_QWERTY: Layout = Layout {
     plain: b"\0\x001234567890-=\0\0qwertyuiop[]\0\0asdfghjkl;'`\0\\zxcvbnm,./\0\0\0 ",
     shifted: b"\0\0!@#$%^&*()_+\0\0QWERTYUIOP{}\0\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0\0\0 ",

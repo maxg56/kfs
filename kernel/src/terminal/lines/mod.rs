@@ -4,13 +4,18 @@ use super::{BLANK_LINE, CAPACITY, to_vga_byte};
 
 mod edit;
 
+/// One Terminal: a ring of the last `CAPACITY` lines of cells, the cursor, the colours printed with and the scrolled view.
 pub struct Terminal {
+    /// The ring of lines; `oldest` and `newest` say which are in use.
     pub(super) lines: [[Cell; WIDTH]; CAPACITY],
     /// Index in `lines` of the oldest line kept. Stored rather than derived from the line
     /// count, so the cursor may later move back to an earlier line.
     pub(super) oldest: usize,
+    /// Index in `lines` of the line the cursor is on, the newest one.
     pub(super) newest: usize,
+    /// Colours of the characters printed next.
     pub(super) color: ColorCode,
+    /// Cursor column on the newest line, in `0..WIDTH`.
     pub(super) col: usize,
     /// The last character filled a line, so the cursor already moved to the next one;
     /// a `\n` right after it must not move it again.
@@ -25,6 +30,7 @@ pub struct Terminal {
 }
 
 impl Terminal {
+    /// An empty Terminal in the default colours; `const` so it can live in a `static`.
     pub const fn new() -> Self {
         Self {
             lines: [BLANK_LINE; CAPACITY],
@@ -38,16 +44,21 @@ impl Terminal {
         }
     }
 
+    /// Sets the colours of what is printed next; characters already printed keep theirs.
     pub fn set_color(&mut self, color: ColorCode) {
         self.color = color;
     }
 
+    /// Prints `s` at the cursor, wrapping at the last column and starting a line on `\n`; anything outside printable ASCII shows as a placeholder.
+    ///
+    /// This changes the lines kept, not the VGA buffer: [`Self::show`] draws them.
     pub fn print(&mut self, s: &str) {
         for c in s.chars() {
             self.write_byte(if c == '\n' { b'\n' } else { to_vga_byte(c) });
         }
     }
 
+    /// Prints one already-converted VGA `byte` at the cursor; `b'\n'` ends the line instead.
     pub(super) fn write_byte(&mut self, byte: u8) {
         let wrapped = core::mem::replace(&mut self.wrapped, false);
         if byte == b'\n' {
@@ -93,6 +104,9 @@ impl Terminal {
         }
     }
 
+    /// Drops every line and puts the cursor back at the top left, scrolled to the bottom.
+    ///
+    /// This changes the lines kept, not the VGA buffer: [`Self::show`] draws them.
     pub fn clear(&mut self) {
         self.oldest = 0;
         self.newest = 0;

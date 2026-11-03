@@ -1,21 +1,38 @@
+/// One of the 16 colours of the VGA text-mode palette; the discriminant is its hardware number.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Color {
+    /// Palette index 0.
     Black = 0,
+    /// Palette index 1.
     Blue = 1,
+    /// Palette index 2.
     Green = 2,
+    /// Palette index 3.
     Cyan = 3,
+    /// Palette index 4.
     Red = 4,
+    /// Palette index 5.
     Magenta = 5,
+    /// Palette index 6.
     Brown = 6,
+    /// Palette index 7. The BIOS's default foreground.
     LightGrey = 7,
+    /// Palette index 8.
     DarkGrey = 8,
+    /// Palette index 9.
     LightBlue = 9,
+    /// Palette index 10.
     LightGreen = 10,
+    /// Palette index 11.
     LightCyan = 11,
+    /// Palette index 12.
     LightRed = 12,
+    /// Palette index 13.
     LightMagenta = 13,
+    /// Palette index 14.
     Yellow = 14,
+    /// Palette index 15.
     White = 15,
 }
 
@@ -39,6 +56,7 @@ impl Color {
         (Self::White, "white"),
     ];
 
+    /// Every colour, in palette order (0 to 15).
     pub fn all() -> impl Iterator<Item = Self> {
         Self::NAMES.into_iter().map(|(color, _)| color)
     }
@@ -57,6 +75,7 @@ impl Color {
     }
 }
 
+/// A cell's colour byte: background in the high nibble, foreground in the low one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ColorCode(u8);
 
@@ -70,13 +89,17 @@ impl ColorCode {
     }
 }
 
+/// One text-mode cell: a character byte and its colours.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Cell {
+    /// The character, as a glyph index of the VGA font.
     pub byte: u8,
+    /// The cell's foreground and background.
     pub color: ColorCode,
 }
 
 impl Cell {
+    /// A space in the default colours.
     pub const BLANK: Self = Self {
         byte: b' ',
         color: ColorCode::DEFAULT,
@@ -87,6 +110,7 @@ impl Cell {
         (self.color.0 as u16) << 8 | self.byte as u16
     }
 
+    /// The inverse of [`Self::encode`]: the cell stored as the VGA word `raw`.
     #[cfg(test)]
     pub(super) const fn decode(raw: u16) -> Self {
         Self {

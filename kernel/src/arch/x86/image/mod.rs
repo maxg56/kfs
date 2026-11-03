@@ -29,6 +29,7 @@ pub fn symbol_table() -> &'static [u8] {
     unsafe { core::slice::from_raw_parts(start, len) }
 }
 
+/// Physical address of the Boot stub's Page Directory, in use until [`crate::arch::x86::paging::init`].
 #[cfg_attr(not(test), allow(dead_code))] // read by the tests
 pub fn boot_directory() -> u32 {
     &raw const boot_page_directory as u32 - KERNEL_VMA

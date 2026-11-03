@@ -108,6 +108,17 @@ fn help(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
     Ok(())
 }
 
+/// Runs the command named by the first word of `line`, with the rest as its arguments, and writes its output to `out`.
+///
+/// A blank `line` does nothing, an unknown name writes `unknown command: <name>`, and a command
+/// that rejects its arguments gets its usage line written instead.
+///
+/// # Examples
+///
+/// ```ignore
+/// let mut out = Writer;
+/// run("echo hello  world", &mut out); // writes "hello world"
+/// ```
 pub fn run(line: &str, out: &mut dyn fmt::Write) {
     let Some((name, args)) = parse(line) else {
         return;
@@ -121,6 +132,7 @@ pub fn run(line: &str, out: &mut dyn fmt::Write) {
     };
 }
 
+/// Names of all the commands, in the order `help` lists them: what Tab completes against.
 pub fn names() -> impl Iterator<Item = &'static str> {
     COMMANDS.iter().map(|command| command.name)
 }

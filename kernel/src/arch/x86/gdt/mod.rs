@@ -17,13 +17,19 @@ use guard::conflict;
 
 const ADDRESS: u32 = 0x800;
 
+/// Selector of the Kernel code segment: index 1 of [`TABLE`], ring 0.
 pub const KERNEL_CODE: u16 = 1 << 3;
+/// Selector of the Kernel data segment: index 2 of [`TABLE`], ring 0.
 pub const KERNEL_DATA: u16 = 2 << 3;
+/// Selector of the Kernel stack segment: index 3 of [`TABLE`], ring 0.
 pub const KERNEL_STACK: u16 = 3 << 3;
+/// Selector of the user code segment: index 4 of [`TABLE`], requested privilege level 3.
 #[cfg_attr(not(test), allow(dead_code))] // used once ring 3 exists
 pub const USER_CODE: u16 = 4 << 3 | 3;
+/// Selector of the user data segment: index 5 of [`TABLE`], requested privilege level 3.
 #[cfg_attr(not(test), allow(dead_code))] // used once ring 3 exists
 pub const USER_DATA: u16 = 5 << 3 | 3;
+/// Selector of the user stack segment: index 6 of [`TABLE`], requested privilege level 3.
 #[cfg_attr(not(test), allow(dead_code))] // used once ring 3 exists
 pub const USER_STACK: u16 = 6 << 3 | 3;
 
@@ -43,7 +49,9 @@ const SIZE: u32 = size_of_val(TABLE) as u32;
 /// The GDTR: the table's last valid byte offset and its linear address.
 #[repr(C, packed)]
 pub struct Gdtr {
+    /// Size of the table in bytes, minus one.
     pub limit: u16,
+    /// Linear address of the table's first descriptor.
     pub base: u32,
 }
 
@@ -51,6 +59,12 @@ pub struct Gdtr {
 /// `CS` with [`KERNEL_CODE`], `DS`/`ES`/`FS`/`GS` with [`KERNEL_DATA`], `SS` with
 /// [`KERNEL_STACK`]. Refuses, with the reason, if the table would overwrite the
 /// Multiboot information at `multiboot_info` or the Kernel.
+///
+/// # Errors
+///
+/// Returns a message naming the conflict, and changes nothing, if `ADDRESS..ADDRESS + SIZE`
+/// overlaps the Multiboot information (`"kfs: the GDT at 0x800 would overwrite the Multiboot
+/// info"`) or the Kernel (`"kfs: the GDT at 0x800 would overwrite the Kernel"`).
 pub fn init(multiboot_info: u32) -> Result<(), &'static str> {
     if let Some(reason) = conflict(ADDRESS..ADDRESS + SIZE, multiboot_info) {
         return Err(reason);
@@ -92,6 +106,7 @@ pub fn init(multiboot_info: u32) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Reads the GDTR the CPU is using (`sgdt`), whichever table that is.
 pub fn sgdt() -> Gdtr {
     let mut gdtr = Gdtr { limit: 0, base: 0 };
     // SAFETY: `sgdt` only stores the GDTR into `gdtr`.
@@ -99,6 +114,7 @@ pub fn sgdt() -> Gdtr {
     gdtr
 }
 
+/// The descriptors of the table the GDTR points at, in index order, the null one first.
 pub fn entries() -> impl Iterator<Item = Descriptor> {
     let Gdtr { limit, base } = sgdt();
     let table = base as *const Descriptor;

@@ -3,8 +3,11 @@ use crate::sync::SpinLock;
 use super::COUNT;
 use super::lines::Terminal;
 
+/// Every Terminal and which one is the Active Terminal; reached only through [`TERMINALS`].
 pub(super) struct Terminals {
+    /// The Terminals, indexed from 0 (F1) to `COUNT - 1`.
     pub(super) all: [Terminal; COUNT],
+    /// Index in `all` of the Active Terminal.
     pub(super) active: usize,
 }
 
@@ -16,10 +19,16 @@ impl Terminals {
         }
     }
 
+    /// The Active Terminal.
     pub(super) fn active(&mut self) -> &mut Terminal {
         &mut self.all[self.active]
     }
 
+    /// Makes the Terminal at `index` the Active Terminal and shows it on the VGA buffer.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not below `COUNT`, from the array indexing.
     pub(super) fn switch_to(&mut self, index: usize) {
         self.active = index;
         self.all[index].show();

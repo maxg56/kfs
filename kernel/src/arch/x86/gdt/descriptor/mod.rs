@@ -16,11 +16,13 @@ pub(super) const USER_DATA_ACCESS: u8 = 0xF2;
 /// 1100: limit in 4 KiB pages, 32-bit segment, not 64-bit code, AVL unused.
 pub(super) const GRANULARITY_32: u8 = 0xC;
 
+/// One 8-byte GDT entry, with base, limit, access byte and flags packed the way the CPU reads them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(transparent)]
 pub struct Descriptor(pub(super) u64);
 
 impl Descriptor {
+    /// The all-zero entry the CPU requires at index 0 of a GDT.
     pub(super) const NULL: Self = Self(0);
 
     /// Packs a 32-bit base, a 20-bit limit, the access byte and the 4 flag bits.
@@ -37,6 +39,7 @@ impl Descriptor {
         )
     }
 
+    /// The 32-bit base address, reassembled from the descriptor's scattered fields.
     pub fn base(self) -> u32 {
         (self.0 >> 16 & 0xFF_FFFF | (self.0 >> 56) << 24) as u32
     }
@@ -46,10 +49,12 @@ impl Descriptor {
         (self.0 & 0xFFFF | (self.0 >> 48 & 0xF) << 16) as u32
     }
 
+    /// The access byte (bits 40-47): P, DPL, S and the type bits, as in `KERNEL_CODE_ACCESS`.
     pub fn access(self) -> u8 {
         (self.0 >> 40) as u8
     }
 
+    /// The 4 flag bits (bits 52-55) G, D/B, L and AVL, in the low nibble.
     pub fn flags(self) -> u8 {
         (self.0 >> 52 & 0xF) as u8
     }
@@ -59,6 +64,7 @@ impl Descriptor {
         self.access() & 1 << 7 != 0
     }
 
+    /// The descriptor privilege level, 0 (Kernel) to 3 (user), from the access byte.
     pub fn dpl(self) -> u8 {
         self.access() >> 5 & 0b11
     }

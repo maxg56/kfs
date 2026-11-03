@@ -10,9 +10,12 @@ pub use line_editor::LineEditor;
 pub const LINE_MAX: usize = 74;
 
 #[derive(Debug, PartialEq, Eq)]
+/// What a key did to a [`LineEditor`].
 pub enum Edit<'a> {
     /// Nothing: not an editing key, the line is full, or the cursor can't move that way.
     Ignored,
+    /// The line or the cursor changed, so the input needs redrawing.
     Changed,
+    /// Enter was pressed: the finished line, which the editor has emptied.
     Line(&'a str),
 }

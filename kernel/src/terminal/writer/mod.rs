@@ -13,6 +13,7 @@ impl fmt::Write for Terminal {
 }
 
 #[doc(hidden)]
+/// Backs [`crate::kprint!`]: formats `args` onto the Active Terminal and shows it, under the Terminals' lock.
 pub fn _print(args: fmt::Arguments) {
     use fmt::Write as _;
     let mut terminals = TERMINALS.lock();
@@ -56,6 +57,7 @@ fn print_line_in(terminal: &mut Terminal, color: ColorCode, args: fmt::Arguments
     start
 }
 
+/// Prints `kernel error: ` and `args` on a line of their own on the Active Terminal, in [`ERROR_COLOR`], scrolled to the bottom so it is seen.
 pub fn print_error(args: fmt::Arguments) {
     let mut terminals = TERMINALS.lock();
     let terminal = terminals.active();
@@ -109,11 +111,26 @@ impl Drop for PanicWriter {
     }
 }
 
+/// Prints to the Active Terminal, like `print!`.
+///
+/// # Examples
+///
+/// ```ignore
+/// kprint!("{} + {} = {}", 1, 2, 1 + 2);
+/// ```
 #[macro_export]
 macro_rules! kprint {
     ($($arg:tt)*) => { $crate::terminal::_print(format_args!($($arg)*)) };
 }
 
+/// Prints to the Active Terminal followed by a newline, like `println!`; with no arguments it prints just the newline.
+///
+/// # Examples
+///
+/// ```ignore
+/// kprintln!("kfs-{}", 1);
+/// kprintln!();
+/// ```
 #[macro_export]
 macro_rules! kprintln {
     () => { $crate::kprint!("\n") };

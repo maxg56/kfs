@@ -2,12 +2,19 @@ use core::fmt;
 
 use crate::arch::x86::{self, Registers};
 
+/// The CPU state a panic report shows.
 pub struct Context {
+    /// General-purpose registers; `ebp` is where the stack trace starts.
     pub regs: Registers,
+    /// Where the fault happened, or `None` when it isn't known (it shows as `--------`).
     pub eip: Option<u32>,
+    /// EFLAGS: the CPU flags.
     pub eflags: u32,
+    /// CR0: the control register holding paging and protection enable bits.
     pub cr0: u32,
+    /// CR2: the linear address of the last page fault.
     pub cr2: u32,
+    /// CR3: the physical address of the current Page Directory.
     pub cr3: u32,
 }
 

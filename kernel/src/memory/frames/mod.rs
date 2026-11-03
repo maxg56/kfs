@@ -10,21 +10,46 @@ mod init;
 /// Bitmap words for every Frame of 4 GiB: 2^20 bits, 128 KiB of .bss.
 pub const WORDS: usize = (1 << 20) / 32;
 
+/// Why a Frame request was refused.
+///
+/// Returned by [`FrameAllocator::alloc_at`] and [`FrameAllocator::free`], and by
+/// [`crate::memory::Frame::at`] for `Unaligned`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FrameError {
+    /// The address isn't a multiple of [`FRAME_SIZE`].
     Unaligned,
+    /// The Frame is one the manager never hands out: the first MiB, the Kernel image, the
+    /// loader's structures, a non-usable region, or beyond the bitmap.
     Reserved,
+    /// [`FrameAllocator::alloc_at`] was asked for a Frame that is already used.
     InUse,
+    /// [`FrameAllocator::free`] was asked to free a Frame that is already free.
     NotAllocated,
 }
 
+/// Frame counts of the Physical memory manager, in Frames, not bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stats {
+    /// Frames the manager can hand out: those usable and unreserved when it was initialised.
     pub total: u32,
+    /// Frames of `total` handed out and not yet freed.
     pub used: u32,
+    /// Frames of `total` still free; `used + free == total`.
     pub free: u32,
 }
 
+/// The bitmap behind the Physical memory manager: `W` words of 32 Frames each.
+///
+/// Sized by `W` so tests can use a small one; the Kernel's own uses [`WORDS`].
+///
+/// # Examples
+///
+/// ```ignore
+/// let mut frames = FrameAllocator::<4>::new();
+/// frames.init(&map, reserved);
+/// let frame = frames.alloc().unwrap();
+/// frames.free(frame).unwrap();
+/// ```
 pub struct FrameAllocator<const W: usize> {
     bits: [u32; W],
     map: MemoryMap,
@@ -49,6 +74,7 @@ impl<const W: usize> FrameAllocator<W> {
         }
     }
 
+    /// Takes the first free Frame, or returns `None` when none is left.
     pub fn alloc(&mut self) -> Option<Frame> {
         let word = (self.hint..W).find(|&w| self.bits[w] != !0)?;
         self.hint = word;
@@ -57,6 +83,12 @@ impl<const W: usize> FrameAllocator<W> {
         Some(Frame(i as u32 * FRAME_SIZE))
     }
 
+    /// Takes the Frame `frame` specifically and returns it.
+    ///
+    /// # Errors
+    ///
+    /// [`FrameError::Reserved`] if the manager never hands `frame` out, and
+    /// [`FrameError::InUse`] if it is already used.
     pub fn alloc_at(&mut self, frame: Frame) -> Result<Frame, FrameError> {
         let i = self.check(frame)?;
         if self.used(i) {
@@ -66,6 +98,12 @@ impl<const W: usize> FrameAllocator<W> {
         Ok(frame)
     }
 
+    /// Gives `frame` back to the manager.
+    ///
+    /// # Errors
+    ///
+    /// [`FrameError::Reserved`] if the manager never hands `frame` out, and
+    /// [`FrameError::NotAllocated`] if it is already free.
     pub fn free(&mut self, frame: Frame) -> Result<(), FrameError> {
         let i = self.check(frame)?;
         if !self.used(i) {
@@ -77,6 +115,8 @@ impl<const W: usize> FrameAllocator<W> {
         Ok(())
     }
 
+    /// The current [`Stats`]: `total` is fixed by `init`, `used` and `free` follow every
+    /// allocation.
     pub fn stats(&self) -> Stats {
         Stats {
             total: self.total,
@@ -85,6 +125,7 @@ impl<const W: usize> FrameAllocator<W> {
         }
     }
 
+    /// The Memory map this allocator was initialised with.
     pub fn map(&self) -> &MemoryMap {
         &self.map
     }

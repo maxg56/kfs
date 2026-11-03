@@ -77,6 +77,7 @@ lint:
 	@cargo fmt --check --manifest-path kernel/Cargo.toml
 	@cargo clippy --quiet $(CARGO_FLAGS) -- -D warnings
 	@cargo clippy --quiet --tests $(CARGO_FLAGS) -- -D warnings
+	@RUSTDOCFLAGS='-D warnings' cargo doc --quiet --no-deps --document-private-items $(CARGO_FLAGS)
 
 # Types the manual-test steps into QEMU and saves a screenshot per step (see tools/checklist.py).
 checklist: $(NAME)

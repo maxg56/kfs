@@ -16,6 +16,7 @@ use editor::{Edit, History, LineEditor};
 
 const PROMPT: &str = "kfs> ";
 
+/// The command line of every Terminal: one line editor, one history and one prompt state each.
 pub struct Shell {
     editors: [LineEditor; terminal::COUNT],
     histories: [History; terminal::COUNT],
@@ -26,6 +27,7 @@ pub struct Shell {
 }
 
 impl Shell {
+    /// A Shell with empty lines and no prompt shown yet; `const` so it can live in a `static`.
     pub const fn new() -> Self {
         Self {
             editors: [const { LineEditor::new() }; terminal::COUNT],
@@ -35,12 +37,14 @@ impl Shell {
         }
     }
 
+    /// Shows the prompt on the Active Terminal unless it has been shown there already.
     pub fn prompt_once(&mut self) {
         if !core::mem::replace(&mut self.prompted[self.active], true) {
             let _ = Writer.write_str(PROMPT);
         }
     }
 
+    /// Handles one key press: edits the Active Terminal's line, recalls history (Up, Down), completes a command name (Tab), switches Terminals or scrolls (F1-F4, PgUp, PgDn), and runs the line on Enter.
     pub fn key(&mut self, key: Key) {
         let editor = &mut self.editors[self.active];
         let history = &mut self.histories[self.active];
@@ -90,6 +94,7 @@ impl Shell {
         self.show_input();
     }
 
+    /// Starts a fresh line on the Active Terminal and redraws the prompt and the line being edited.
     pub fn redraw(&self) {
         terminal::fresh_line(); // the input is rewritten from the prompt's end, column 5
         let _ = Writer.write_str(PROMPT);

@@ -18,7 +18,7 @@ sudo pacman -S --needed python rustup nasm grub xorriso mtools qemu-system-x86 g
 | `make run`   | Boots `kfs.iso` in QEMU                                             |
 | `make debug` | Boots halted with a gdb stub; `gdb -ex 'target remote :1234' build/cargo/i686-kfs/<profile>/kernel` (`debug` or `release`, matching the build) |
 | `make test`  | Boots a test build in QEMU; each `#[test_case]` reports over serial, and the command fails if any test does |
-| `make lint`  | Runs `cargo fmt --check` and `cargo clippy` (normal and test builds) with warnings as errors |
+| `make lint`  | Runs `cargo fmt --check`, `cargo clippy` (normal and test builds) and `cargo doc` with warnings as errors |
 | `make checklist` | Types the manual-test steps into QEMU and saves a screenshot per step in `build/checklist/`, each with what it must show (`tools/checklist.py`) |
 | `make re`    | Rebuilds from scratch                                               |
 

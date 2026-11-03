@@ -2,6 +2,7 @@ use super::line::Line;
 
 const HISTORY: usize = 8;
 
+/// The last [`HISTORY`] lines run in a Terminal, kept as a ring, and the position Up and Down have reached in them.
 pub struct History {
     lines: [Line; HISTORY],
     newest: usize,
@@ -12,6 +13,7 @@ pub struct History {
 }
 
 impl History {
+    /// An empty history with nothing recalled; `const` so it can live in a `static`.
     pub const fn new() -> Self {
         Self {
             lines: [Line::EMPTY; HISTORY],

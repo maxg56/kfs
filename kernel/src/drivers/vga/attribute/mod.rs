@@ -12,6 +12,7 @@ const MODE_CONTROL: u8 = 0x10 | 0x20;
 /// Mode control bit that turns a background's bright bit into "blink" instead.
 pub(super) const BLINK: u8 = 0x08;
 
+/// Reads the attribute controller's mode control register, leaving it expecting an index again.
 pub(super) fn read_mode_control() -> u8 {
     // SAFETY: the standard attribute controller ports; reading 0x3DA only resets its
     // index/value flip-flop. Writing the value back leaves it expecting an index again.

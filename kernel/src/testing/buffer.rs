@@ -8,6 +8,7 @@ pub struct Buffer<const N: usize> {
 }
 
 impl<const N: usize> Buffer<N> {
+    /// Everything written so far.
     pub fn as_str(&self) -> &str {
         // Only whole `&str`s are ever copied in.
         core::str::from_utf8(&self.bytes[..self.len]).unwrap()

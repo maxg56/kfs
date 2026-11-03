@@ -30,6 +30,7 @@ pub fn complete<'n>(
     Some((common, unique))
 }
 
+/// Writes to the Active Terminal, on a line of their own, the command names that start with `word`.
 pub fn list(word: &str) {
     let mut out = Writer;
     let _ = out.write_char('\n');

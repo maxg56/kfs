@@ -4,13 +4,16 @@ use crate::arch::x86::port::{inb, outb};
 /// CRT controller: write a register index to `CRTC_INDEX`, then read or write it at `CRTC_DATA`.
 const CRTC_INDEX: u16 = 0x3D4;
 const CRTC_DATA: u16 = 0x3D5;
+/// CRTC register index of the cursor's start scanline, which also holds the disable bit.
 pub(super) const CURSOR_START: u8 = 0x0A;
 /// Bit of `CURSOR_START` that hides the cursor.
 const CURSOR_DISABLE: u8 = 0x20;
+/// CRTC register index of the cursor's end scanline.
 pub(super) const CURSOR_END: u8 = 0x0B;
 const CURSOR_HIGH: u8 = 0x0E;
 const CURSOR_LOW: u8 = 0x0F;
 
+/// Reads the CRTC register `register` through the index and data ports.
 pub(super) fn crtc_read(register: u8) -> u8 {
     // SAFETY: the CRT controller's ports are always present in text mode; reading a
     // register only selects it.
@@ -30,6 +33,11 @@ pub(super) unsafe fn crtc_write(register: u8, value: u8) {
     }
 }
 
+/// Moves the hardware cursor to `row` and `col`.
+///
+/// # Panics
+///
+/// If `row` is not below [`HEIGHT`] or `col` is not below [`WIDTH`].
 pub fn move_cursor(row: usize, col: usize) {
     assert!(row < HEIGHT && col < WIDTH);
     let position = (row * WIDTH + col) as u16;
@@ -40,6 +48,7 @@ pub fn move_cursor(row: usize, col: usize) {
     }
 }
 
+/// Shows the hardware cursor if `visible`, else hides it; its shape is kept.
 pub fn set_cursor_visible(visible: bool) {
     let start = crtc_read(CURSOR_START);
     let start = if visible {
@@ -51,6 +60,7 @@ pub fn set_cursor_visible(visible: bool) {
     unsafe { crtc_write(CURSOR_START, start) };
 }
 
+/// Whether the hardware cursor is shown, that is the disable bit is clear.
 #[cfg(test)]
 pub fn cursor_visible() -> bool {
     crtc_read(CURSOR_START) & CURSOR_DISABLE == 0

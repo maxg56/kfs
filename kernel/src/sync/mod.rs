@@ -15,6 +15,15 @@ pub struct SpinLock<T> {
 unsafe impl<T: Send> Sync for SpinLock<T> {}
 
 impl<T> SpinLock<T> {
+    /// A lock holding `value`; usable in a `static`.
+    ///
+    /// # Examples
+    ///
+    /// ```ignore
+    /// static COUNTER: SpinLock<u32> = SpinLock::new(0);
+    ///
+    /// *COUNTER.lock() += 1;
+    /// ```
     pub const fn new(value: T) -> Self {
         Self {
             locked: AtomicBool::new(false),
@@ -22,6 +31,10 @@ impl<T> SpinLock<T> {
         }
     }
 
+    /// Spins until the lock is free, then returns a guard that gives access to the value and
+    /// releases the lock when dropped.
+    ///
+    /// Locking again while holding the guard on the same context never returns.
     pub fn lock(&self) -> SpinLockGuard<'_, T> {
         while self
             .locked
@@ -51,6 +64,7 @@ impl<T> SpinLock<T> {
     }
 }
 
+/// Access to a [`SpinLock`]'s value for as long as it lives; dropping it unlocks.
 pub struct SpinLockGuard<'a, T> {
     lock: &'a SpinLock<T>,
     /// Opts out of the automatic `Send`/`Sync`, which would only require `T: Send`.

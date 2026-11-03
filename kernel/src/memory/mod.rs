@@ -10,10 +10,12 @@ use crate::arch::x86;
 use crate::multiboot::MemoryMap;
 use crate::sync::SpinLock;
 
+/// 4 KiB: the x86 page size, so one Frame backs one page.
 pub const FRAME_SIZE: u32 = 4096;
 /// The first MiB: BIOS data, the GDT at `0x800` (ADR 0004), the VGA buffer. Never handed out.
 const LOW_MEMORY: u32 = 0x10_0000;
 
+/// A physical address, in bytes, with no alignment guarantee; see [`Frame`] for aligned ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PhysAddr(pub u32);
 
@@ -22,7 +24,11 @@ pub struct PhysAddr(pub u32);
 pub struct Frame(u32);
 
 impl Frame {
-    /// The Frame starting at `addr`; refuses an address that isn't 4 KiB-aligned.
+    /// The Frame starting at `addr`.
+    ///
+    /// # Errors
+    ///
+    /// [`FrameError::Unaligned`] if `addr` isn't a multiple of [`FRAME_SIZE`].
     pub fn at(addr: PhysAddr) -> Result<Self, FrameError> {
         if addr.0.is_multiple_of(FRAME_SIZE) {
             Ok(Self(addr.0))
@@ -31,6 +37,7 @@ impl Frame {
         }
     }
 
+    /// The physical address of the Frame's first byte, always a multiple of [`FRAME_SIZE`].
     pub fn start(self) -> PhysAddr {
         PhysAddr(self.0)
     }
@@ -45,6 +52,10 @@ static FRAMES: SpinLock<FrameAllocator<WORDS>> = SpinLock::new(FrameAllocator::n
 /// Hands the usable RAM of `map` to the Physical memory manager, minus the first MiB,
 /// the Kernel image and the loader's structures, then switches to the Kernel's own Page
 /// Directory, built in Frames from it.
+///
+/// # Errors
+///
+/// The message of [`x86::paging::init`] if the Kernel's Page Directory can't be built.
 pub fn init(map: &MemoryMap) -> Result<(), &'static str> {
     let image = x86::kernel_image();
     let reserved = [
@@ -62,19 +73,39 @@ pub fn alloc_frame() -> Option<Frame> {
     FRAMES.lock().alloc()
 }
 
+/// Takes the Frame at `addr` specifically, e.g. for a device or a fixed structure.
+///
+/// # Errors
+///
+/// [`FrameError::Unaligned`] if `addr` isn't a multiple of [`FRAME_SIZE`], otherwise as
+/// [`FrameAllocator::alloc_at`]: [`FrameError::Reserved`] or [`FrameError::InUse`].
+///
+/// # Examples
+///
+/// ```ignore
+/// let frame = memory::alloc_frame_at(PhysAddr(0x20_0000))?;
+/// memory::free_frame(frame)?;
+/// ```
 pub fn alloc_frame_at(addr: PhysAddr) -> Result<Frame, FrameError> {
     FRAMES.lock().alloc_at(Frame::at(addr)?)
 }
 
-/// Gives `frame` back; refuses a reserved or already free Frame.
+/// Gives `frame` back.
+///
+/// # Errors
+///
+/// [`FrameError::Reserved`] for a Frame kept out at init, [`FrameError::NotAllocated`] for
+/// one that is already free.
 pub fn free_frame(frame: Frame) -> Result<(), FrameError> {
     FRAMES.lock().free(frame)
 }
 
+/// The Physical memory manager's current Frame counts.
 pub fn stats() -> Stats {
     FRAMES.lock().stats()
 }
 
+/// A copy of the Memory map the Physical memory manager was initialised with.
 pub fn map() -> MemoryMap {
     FRAMES.lock().map().clone()
 }

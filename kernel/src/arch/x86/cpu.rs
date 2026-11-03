@@ -3,14 +3,17 @@ use core::arch::asm;
 /// CR0's Write Protect bit: ring 0 honours read-only pages too.
 #[cfg_attr(not(test), allow(dead_code))]
 pub const CR0_WP: u32 = 1 << 16;
+/// CR0's Paging bit: virtual addresses go through the Page Directory in CR3.
 #[cfg_attr(not(test), allow(dead_code))]
 pub const CR0_PG: u32 = 1 << 31;
 
+/// Stops this CPU from taking maskable interrupts (`cli`) until something runs `sti`.
 pub fn disable_interrupts() {
     // SAFETY: `cli` only stops this CPU from taking maskable interrupts.
     unsafe { asm!("cli", options(nomem, nostack)) };
 }
 
+/// Stops this CPU for good: interrupts off, then `hlt` in a loop; never returns.
 pub fn halt_forever() -> ! {
     loop {
         // SAFETY: `cli; hlt` only stops this CPU; nothing is left to run.
@@ -23,14 +26,21 @@ pub fn halt_forever() -> ! {
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct Registers {
+    /// EDI as it was when `pushad` ran.
     pub edi: u32,
+    /// ESI as it was when `pushad` ran.
     pub esi: u32,
+    /// EBP as it was when `pushad` ran.
     pub ebp: u32,
     /// ESP before the `pushad`.
     pub esp: u32,
+    /// EBX as it was when `pushad` ran.
     pub ebx: u32,
+    /// EDX as it was when `pushad` ran.
     pub edx: u32,
+    /// ECX as it was when `pushad` ran.
     pub ecx: u32,
+    /// EAX as it was when `pushad` ran.
     pub eax: u32,
 }
 
@@ -59,6 +69,7 @@ pub fn registers() -> Registers {
     regs
 }
 
+/// EFLAGS as the caller has it, read with `pushfd`.
 #[inline(always)]
 pub fn eflags() -> u32 {
     let eflags;

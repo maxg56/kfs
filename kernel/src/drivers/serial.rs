@@ -15,6 +15,7 @@ const TRANSMIT_EMPTY: u8 = 0x20;
 pub struct Serial;
 
 impl Serial {
+    /// Programs COM1 for 38400 baud, 8N1, FIFOs on and interrupts off; run it before the first write.
     pub fn init() {
         // SAFETY: these are COM1's own registers, programmed with the standard 16550 sequence.
         unsafe {
@@ -44,6 +45,7 @@ impl fmt::Write for Serial {
     }
 }
 
+/// Formats like `print!` to COM1 through [`Serial`](crate::drivers::serial::Serial); write errors are ignored.
 #[macro_export]
 macro_rules! serial_print {
     ($($arg:tt)*) => {{
@@ -52,6 +54,7 @@ macro_rules! serial_print {
     }};
 }
 
+/// Like [`serial_print!`] with a newline appended.
 #[macro_export]
 macro_rules! serial_println {
     () => { $crate::serial_print!("\n") };

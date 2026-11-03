@@ -28,12 +28,16 @@ const TOO_MANY: &str = "kfs: the memory map has too many entries";
 /// One entry of the Memory map, clipped to 4 GiB.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Region {
+    /// First byte of the region, as a physical address.
     pub start: u64,
+    /// One past the last byte of the region, so `end - start` is its length.
     pub end: u64,
+    /// The loader's type code for the region: 1 is usable RAM, anything else is not.
     pub kind: u32,
 }
 
 impl Region {
+    /// Whether the region is RAM the Kernel may use (type 1).
     pub fn usable(&self) -> bool {
         self.kind == AVAILABLE
     }
@@ -44,11 +48,14 @@ impl Region {
 pub struct MemoryMap {
     regions: [Region; MAX_REGIONS],
     len: usize,
+    /// The physical bytes of the loader's info structure, kept out of the allocator.
     pub info: Range<u32>,
+    /// The physical bytes of the loader's memory map buffer, kept out of the allocator.
     pub buffer: Range<u32>,
 }
 
 impl MemoryMap {
+    /// A map with no regions and empty `info` and `buffer` ranges, for a static in .bss.
     pub const EMPTY: Self = Self {
         regions: [Region {
             start: 0,
@@ -60,6 +67,7 @@ impl MemoryMap {
         buffer: 0..0,
     };
 
+    /// A map holding `regions` and nothing else, for tests.
     #[cfg(test)]
     pub fn of(regions: &[Region]) -> Self {
         let mut map = Self::EMPTY;
@@ -68,12 +76,19 @@ impl MemoryMap {
         map
     }
 
+    /// The regions the loader reported, in its order.
     pub fn regions(&self) -> &[Region] {
         &self.regions[..self.len]
     }
 }
 
 /// Reads and checks the Memory map of the info structure at the physical address `info`.
+///
+/// # Errors
+///
+/// A message if the info structure is outside conventional memory, if the loader gave no
+/// memory map, if the map buffer is outside the identity mapping or on the Kernel, if an
+/// entry is invalid, or if a reserved region comes past [`MAX_REGIONS`].
 pub fn read(info: u32) -> Result<MemoryMap, &'static str> {
     x86::with_identity(info, INFO_SIZE, |bytes| {
         parse(info, bytes, |at, len| {

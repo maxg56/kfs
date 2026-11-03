@@ -12,6 +12,7 @@ pub use entry::{Entry, WRITABLE};
 use super::cpu::load_cr3;
 use super::image::{KERNEL_VMA, kernel_image};
 
+/// Index of the Page Directory entry that points at the directory itself (ADR 0007); the last one.
 pub const RECURSIVE: usize = 1023;
 /// Where the recursive entry shows the Page Tables (`TABLES + index * 4096`)...
 const TABLES: u32 = (RECURSIVE as u32) << 22;
@@ -29,8 +30,10 @@ const ENTRIES: usize = 1024;
 #[repr(C, align(4096))]
 pub struct PageTable(pub [Entry; ENTRIES]);
 
+/// A Page Directory has the layout of a Page Table: 1024 entries, each covering 4 MiB.
 pub type PageDirectory = PageTable;
 
+/// Splits the virtual address `addr` into its Page Directory index, Page Table index and offset in the Page.
 pub fn split(addr: u32) -> (usize, usize, u32) {
     (
         (addr >> 22) as usize,
@@ -57,6 +60,13 @@ static DIRECTORY_FRAME: AtomicU32 = AtomicU32::new(0);
 /// switches CR3 to it: the first MiB identity-mapped, the Kernel image at `KERNEL_VMA`
 /// (read-only up to .data), the recursive entry, and nothing else; supervisor only.
 /// Refuses a second call: the Boot stub's mapping it fills tables through is gone then.
+///
+/// # Errors
+///
+/// Returns a message, and leaves the Boot stub's mapping in place, if the directory is
+/// already in use (`"kfs: the Kernel's Page Directory is already in use"`) or if one of the
+/// three Frames it needs can't be had below 4 MiB (`"kfs: no Frame below 4 MiB for the
+/// Kernel's page tables"`). The Frames already taken are not given back: the boot stops.
 pub fn init() -> Result<(), &'static str> {
     if directory().is_some() {
         return Err("kfs: the Kernel's Page Directory is already in use");
@@ -123,6 +133,7 @@ pub fn directory() -> Option<u32> {
     Some(DIRECTORY_FRAME.load(Ordering::Relaxed)).filter(|&d| d != 0)
 }
 
+/// The Page Directory entry covering `addr`, read through the recursive mapping, or `None` before [`init`].
 #[cfg_attr(not(test), allow(dead_code))] // the page API (KFS-3) uses it
 pub fn directory_entry(addr: u32) -> Option<Entry> {
     directory()?;

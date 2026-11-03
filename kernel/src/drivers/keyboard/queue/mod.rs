@@ -22,6 +22,7 @@ pub struct KeyQueue {
 }
 
 impl KeyQueue {
+    /// An empty queue; `const`, so a `static` can hold it.
     pub const fn new() -> Self {
         Self {
             slots: [const { UnsafeCell::new(Key::Enter) }; QUEUE_SIZE],
@@ -44,6 +45,8 @@ impl KeyQueue {
         true
     }
 
+    /// Removes and returns the oldest key, or `None` if the queue is empty. Never blocks.
+    /// Consumer side only.
     pub fn pop(&self) -> Option<Key> {
         let head = self.head.load(Ordering::Relaxed); // only this side writes it
         if self.tail.load(Ordering::Acquire) == head {

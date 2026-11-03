@@ -29,7 +29,9 @@ fn exit_qemu(code: ExitCode) -> ! {
     halt_forever()
 }
 
+/// Something the test runner can run: every `Fn()` (a `#[test_case]`) and [`ShouldPanic`].
 pub trait Testable: Sync {
+    /// Runs the test, writing its name and then its outcome to the serial port.
     fn run(&self);
 }
 
@@ -44,8 +46,11 @@ impl<T: Fn() + Sync> Testable for T {
 /// A `#[test_case]` that passes only if `test` panics; `check` then inspects what the
 /// Kernel's panic path left behind (e.g. on the VGA buffer).
 pub struct ShouldPanic {
+    /// The name printed for the test, since a [`ShouldPanic`] isn't a named function.
     pub name: &'static str,
+    /// The body, which must panic.
     pub test: fn(),
+    /// Runs after the panic path has reported, to inspect what it left behind.
     pub check: fn(),
 }
 
@@ -70,6 +75,8 @@ type Tests = &'static [&'static dyn Testable];
 static TESTS: SpinLock<Tests> = SpinLock::new(&[]);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
+/// The `#![test_runner]`: runs every test in `tests`, reports on the serial port, then
+/// exits QEMU with success; a failing test exits with failure.
 pub fn runner(tests: &[&dyn Testable]) -> ! {
     // SAFETY: `runner` never returns, so the caller's frame, and `tests` with it, is never freed.
     let tests: Tests = unsafe { core::mem::transmute(tests) };
@@ -112,6 +119,7 @@ pub fn panic(info: &PanicInfo) -> ! {
     exit_qemu(ExitCode::Failure)
 }
 
+/// Stops the test run now with `reason` on the serial port and a failing QEMU exit code.
 pub fn abort(reason: &str) -> ! {
     Serial::init();
     serial_println!("test run aborted: {}", reason);

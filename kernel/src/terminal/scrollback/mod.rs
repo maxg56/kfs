@@ -8,14 +8,17 @@ use super::{BLANK_LINE, CAPACITY, to_vga_byte};
 const PAGE: usize = HEIGHT - 1;
 
 impl Terminal {
+    /// The farthest `view` can go: the lines kept beyond one screen.
     pub(super) fn max_view(&self) -> usize {
         self.kept().saturating_sub(HEIGHT)
     }
 
+    /// Scrolls the view back by one page, stopping at the oldest line kept.
     pub fn page_up(&mut self) {
         self.view = (self.view + PAGE).min(self.max_view());
     }
 
+    /// Scrolls the view forward by one page, stopping at the bottom.
     pub fn page_down(&mut self) {
         self.view = self.view.saturating_sub(PAGE);
     }
@@ -36,10 +39,14 @@ impl Terminal {
         (top + row) % CAPACITY
     }
 
+    /// The cursor's `(row, col)` on the VGA buffer, `row` being at most the last row.
     pub fn cursor(&self) -> (usize, usize) {
         (self.kept().min(HEIGHT) - 1, self.col)
     }
 
+    /// Applies a key to the Terminal as typed input: characters, Enter and Backspace go to the bottom first and are echoed, PgUp and PgDn scroll, anything else is ignored.
+    ///
+    /// This changes the lines kept, not the VGA buffer: [`Self::show`] draws them.
     pub fn echo(&mut self, key: Key) {
         // Typing first returns the view to the bottom.
         match key {
@@ -80,18 +87,22 @@ impl Terminal {
 
 #[cfg(test)]
 impl Terminal {
+    /// Test helper: how many lines are kept.
     pub(super) fn kept_lines(&self) -> usize {
         self.kept()
     }
 
+    /// Test helper: the first byte of the `n`th kept line, counting from the oldest.
     pub(super) fn kept_line_start(&self, n: usize) -> u8 {
         self.lines[(self.oldest + n) % CAPACITY][0].byte
     }
 
+    /// Test helper: the byte on `row` and `col` of the VGA buffer as [`Self::show`] would draw it.
     pub(super) fn char_at(&self, row: usize, col: usize) -> u8 {
         self.lines[self.line_index(row)][col].byte
     }
 
+    /// Test helper: the colours on `row` and `col` of the VGA buffer as [`Self::show`] would draw it.
     pub(super) fn color_at(&self, row: usize, col: usize) -> vga::ColorCode {
         self.lines[self.line_index(row)][col].color
     }

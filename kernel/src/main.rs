@@ -1,8 +1,14 @@
+//! kfs: a 32-bit x86 Kernel booted by GRUB (Multiboot), with its own GDT, paging and a debug Shell.
+//!
+//! See `docs/overview.md` for the module map and `docs/adr/` for the decisions.
+
 #![no_std]
 #![no_main]
 #![feature(custom_test_frameworks)]
 #![test_runner(crate::testing::runner)]
 #![reexport_test_harness_main = "test_main"]
+#![warn(missing_docs)]
+#![warn(rustdoc::broken_intra_doc_links)]
 
 mod arch;
 mod banner;

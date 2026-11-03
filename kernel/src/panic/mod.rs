@@ -24,6 +24,8 @@ pub fn fatal(reason: impl fmt::Display, ctx: &Context) -> ! {
     x86::halt_forever()
 }
 
+/// Entry point of the Kernel's `#[panic_handler]`: reports the panic `info` through
+/// [`fatal`] with the caller's registers, and never returns.
 #[cfg(not(test))]
 pub fn handle(info: &PanicInfo) -> ! {
     fatal(Reason(info), &Context::current())
