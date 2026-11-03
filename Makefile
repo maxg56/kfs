@@ -64,6 +64,12 @@ debug: $(NAME)
 test:
 	@cargo test --quiet $(CARGO_FLAGS)
 
+# Formatting and clippy, warnings are errors; CI runs this once (see .github/workflows/ci.yml).
+lint:
+	@cargo fmt --check --manifest-path kernel/Cargo.toml
+	@cargo clippy --quiet $(CARGO_FLAGS) -- -D warnings
+	@cargo clippy --quiet --tests $(CARGO_FLAGS) -- -D warnings
+
 # Types the manual-test steps into QEMU and saves a screenshot per step (see tools/checklist.py).
 checklist: $(NAME)
 	@python3 tools/checklist.py $(NAME) $(BUILD_DIR)/checklist
@@ -81,4 +87,4 @@ re:
 
 FORCE:
 
-.PHONY: all run debug test checklist clean fclean re FORCE
+.PHONY: all run debug test lint checklist clean fclean re FORCE

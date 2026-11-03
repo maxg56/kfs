@@ -18,6 +18,7 @@ sudo pacman -S --needed rustup nasm grub xorriso mtools qemu-system-x86 gdb
 | `make run`   | Boots `kfs.iso` in QEMU                                             |
 | `make debug` | Boots halted with a gdb stub; `gdb -ex 'target remote :1234' build/cargo/i686-kfs/<profile>/kernel` (`debug` or `release`, matching the build) |
 | `make test`  | Boots a test build in QEMU; each `#[test_case]` reports over serial, and the command fails if any test does |
+| `make lint`  | Runs `cargo fmt --check` and `cargo clippy` (normal and test builds) with warnings as errors |
 | `make checklist` | Types the manual-test steps into QEMU and saves a screenshot per step in `build/checklist/`, each with what it must show (`tools/checklist.py`) |
 | `make re`    | Rebuilds from scratch                                               |
 
@@ -43,7 +44,7 @@ Each Terminal runs a small debug Shell: type a command and its arguments, separa
 
 ## Download the ISO
 
-CI (`.github/workflows/ci.yml`) runs `make test` and `make` on every push and pull request. Each finished Milestone is tagged (`kfs-1`, `kfs-2`...) and gets a release-profile `kfs.iso` on the [Releases](../../releases) page, with `kfs.iso.sha256` next to it.
+CI (`.github/workflows/ci.yml`) runs `make lint` once, and `make test` and `make` in both profiles (`debug` and `release`), on every push and pull request. Each finished Milestone is tagged (`kfs-1`, `kfs-2`...) and gets a release-profile `kfs.iso` on the [Releases](../../releases) page, with `kfs.iso.sha256` next to it.
 
 Boot it with `qemu-system-i386 -cdrom kfs.iso`.
 

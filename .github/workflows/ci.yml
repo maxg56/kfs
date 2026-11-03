@@ -12,6 +12,12 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [debug, release]
+    env:
+      PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools and QEMU
@@ -24,9 +30,12 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: build/cargo
-          key: cargo-${{ hashFiles('rust-toolchain.toml', 'i686-kfs.json', '.cargo/config.toml', 'kernel/Cargo.*') }}
+          key: cargo-${{ matrix.profile }}-${{ hashFiles('rust-toolchain.toml', 'i686-kfs.json', '.cargo/config.toml', 'kernel/Cargo.*') }}
+      # Once, not per profile: fmt and clippy don't depend on PROFILE.
+      - run: make lint
+        if: matrix.profile == 'debug'
       - run: make test
-      # Debug ISO: this must keep building on every change.
+      # Both ISOs must keep building on every change.
       - run: make
 
   iso:

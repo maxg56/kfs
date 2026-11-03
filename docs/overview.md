@@ -28,6 +28,7 @@ On distros with `grub2-*` tools, override `GRUB_MKRESCUE` and `GRUB_DIR`.
 | `make run` | Boots `kfs.iso` in `qemu-system-i386` |
 | `make debug` | Same, halted with a gdb stub on `:1234`; attach to the full (unstripped) `build/cargo/i686-kfs/<profile>/kernel` |
 | `make test` | `cargo test`: boots a test build in QEMU with no display; results come over COM1 and the command fails if any test fails |
+| `make lint` | `cargo fmt --check`, then `cargo clippy` and `cargo clippy --tests` with `-D warnings`; CI runs it once, in the debug leg of the `test` job |
 | `make checklist` | Boots the ISO, types the manual-test steps through the QEMU monitor and saves a screenshot per step in `build/checklist/` (`tools/checklist.py`) |
 | `make clean` / `fclean` / `re` | Remove `build/`; also remove `kfs.iso`; `fclean` then `all` |
 
