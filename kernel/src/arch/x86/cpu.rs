@@ -1,21 +1,16 @@
-//! CPU instructions: masking interrupts, halting, and reading registers.
-
 use core::arch::asm;
 
 /// CR0's Write Protect bit: ring 0 honours read-only pages too.
 #[cfg_attr(not(test), allow(dead_code))]
 pub const CR0_WP: u32 = 1 << 16;
-/// CR0's Paging bit.
 #[cfg_attr(not(test), allow(dead_code))]
 pub const CR0_PG: u32 = 1 << 31;
 
-/// Masks maskable interrupts on this CPU.
 pub fn disable_interrupts() {
     // SAFETY: `cli` only stops this CPU from taking maskable interrupts.
     unsafe { asm!("cli", options(nomem, nostack)) };
 }
 
-/// Disables interrupts and halts the CPU for good.
 pub fn halt_forever() -> ! {
     loop {
         // SAFETY: `cli; hlt` only stops this CPU; nothing is left to run.
@@ -64,7 +59,6 @@ pub fn registers() -> Registers {
     regs
 }
 
-/// EFLAGS.
 #[inline(always)]
 pub fn eflags() -> u32 {
     let eflags;

@@ -1,14 +1,9 @@
-//! The CPU state a Kernel panic shows.
-
 use core::fmt;
 
 use crate::arch::x86::{self, Registers};
 
-/// The registers when a Kernel panic was raised: an exception handler fills it from what
-/// its stub saved, `panic!` from the registers as they are.
 pub struct Context {
     pub regs: Registers,
-    /// Where the faulting instruction is, when an exception handler knows it.
     pub eip: Option<u32>,
     pub eflags: u32,
     pub cr0: u32,

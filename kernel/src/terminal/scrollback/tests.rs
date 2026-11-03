@@ -2,7 +2,6 @@ use super::*;
 use crate::terminal::lines::print_numbered_lines;
 use crate::terminal::{PLACEHOLDER, SCROLLBACK};
 
-/// The byte at the top row of the view, for the scrolling tests.
 fn top(terminal: &Terminal) -> u8 {
     terminal.char_at(0, 0)
 }
@@ -154,6 +153,6 @@ fn the_cursor_stops_at_the_last_row_and_the_newest_line_stays_visible() {
     assert_eq!(terminal.char_at(0, 0), 11);
     terminal.print("\n");
     assert_eq!(terminal.cursor(), (HEIGHT - 1, 0));
-    assert_eq!(terminal.char_at(HEIGHT - 2, 0), b' '); // the line the cursor was on
-    assert_eq!(terminal.char_at(0, 0), 12); // the first line scrolled off
+    assert_eq!(terminal.char_at(HEIGHT - 2, 0), b' ');
+    assert_eq!(terminal.char_at(0, 0), 12);
 }

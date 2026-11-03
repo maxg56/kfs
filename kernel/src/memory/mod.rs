@@ -1,5 +1,3 @@
-//! Memory management: physical Frames for now.
-
 // Paging and the Kernel heaps (KFS-3) are the callers outside the tests.
 #![cfg_attr(not(test), allow(dead_code))]
 
@@ -12,12 +10,10 @@ use crate::arch::x86;
 use crate::multiboot::MemoryMap;
 use crate::sync::SpinLock;
 
-/// Bytes in a Frame (and in a page).
 pub const FRAME_SIZE: u32 = 4096;
 /// The first MiB: BIOS data, the GDT at `0x800` (ADR 0004), the VGA buffer. Never handed out.
 const LOW_MEMORY: u32 = 0x10_0000;
 
-/// A physical address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PhysAddr(pub u32);
 
@@ -44,7 +40,6 @@ impl Frame {
     }
 }
 
-/// The Physical memory manager.
 static FRAMES: SpinLock<FrameAllocator<WORDS>> = SpinLock::new(FrameAllocator::new());
 
 /// Hands the usable RAM of `map` to the Physical memory manager, minus the first MiB,
@@ -67,7 +62,6 @@ pub fn alloc_frame() -> Option<Frame> {
     FRAMES.lock().alloc()
 }
 
-/// Takes the free Frame at `addr`.
 pub fn alloc_frame_at(addr: PhysAddr) -> Result<Frame, FrameError> {
     FRAMES.lock().alloc_at(Frame::at(addr)?)
 }
@@ -81,7 +75,6 @@ pub fn stats() -> Stats {
     FRAMES.lock().stats()
 }
 
-/// The Memory map the manager was given.
 pub fn map() -> MemoryMap {
     FRAMES.lock().map().clone()
 }

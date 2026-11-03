@@ -1,5 +1,3 @@
-//! Keyboard layouts: which character each scancode types, with and without Shift.
-
 /// A layout: for each scancode below its length, the character without and with Shift,
 /// or 0 for a key that types none. A new layout (e.g. AZERTY) is another pair of tables.
 pub struct Layout {
@@ -17,7 +15,6 @@ impl Layout {
     }
 }
 
-/// US QWERTY, indexed by scancode: 0x00 is unused, 0x02 is `1`, 0x39 is Space.
 pub const US_QWERTY: Layout = Layout {
     plain: b"\0\x001234567890-=\0\0qwertyuiop[]\0\0asdfghjkl;'`\0\\zxcvbnm,./\0\0\0 ",
     shifted: b"\0\0!@#$%^&*()_+\0\0QWERTYUIOP{}\0\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0\0\0 ",

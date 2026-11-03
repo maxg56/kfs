@@ -1,5 +1,3 @@
-//! Commands acting on the Terminal or the machine.
-
 use core::fmt;
 
 use super::{Usage, no_args};
@@ -8,14 +6,12 @@ use crate::drivers::vga::{Color, ColorCode};
 use crate::shell::parse::parse_number;
 use crate::terminal;
 
-/// Clears the Active Terminal.
 pub fn clear(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
     no_args(args)?;
     terminal::clear();
     Ok(())
 }
 
-/// Prints the arguments separated by one space, then a newline.
 pub fn echo(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
     let mut space = "";
     for word in args.split_ascii_whitespace() {
@@ -42,12 +38,10 @@ pub fn color(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
     Ok(())
 }
 
-/// A colour by its number (0-15, decimal or hex) or its name.
 fn parse_color(word: &str) -> Option<Color> {
     Color::from_name(word).or_else(|| parse_number(word).and_then(Color::from_index))
 }
 
-/// Restarts the machine.
 pub fn reboot(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
     no_args(args)?;
     x86::reboot()

@@ -1,5 +1,3 @@
-//! A fixed-size text sink for the tests.
-
 use core::fmt;
 
 /// A fixed-size text sink for testing code that writes to a `fmt::Write`; a write

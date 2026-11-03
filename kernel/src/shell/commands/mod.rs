@@ -1,6 +1,3 @@
-//! The Shell's built-in commands. Adding one is a function in the right file and a
-//! row in [`COMMANDS`].
-
 mod debug;
 mod system;
 
@@ -8,11 +5,9 @@ use core::fmt;
 
 use super::parse::parse;
 
-/// What a command returns when its arguments are wrong: [`run`] then prints its usage.
 struct Usage;
 
-/// A built-in command: `run` gets what follows the name, leading spaces trimmed; `usage`
-/// describes its arguments, e.g. `[index]`, empty if it takes none.
+/// `run` gets what follows the name, leading spaces trimmed.
 struct Command {
     name: &'static str,
     usage: &'static str,
@@ -20,7 +15,6 @@ struct Command {
     run: fn(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage>,
 }
 
-/// Every command.
 static COMMANDS: &[Command] = &[
     Command {
         name: "help",
@@ -78,12 +72,10 @@ static COMMANDS: &[Command] = &[
     },
 ];
 
-/// `Err(Usage)` unless `args` is empty, for commands that take no argument.
 fn no_args(args: &str) -> Result<(), Usage> {
     if args.is_empty() { Ok(()) } else { Err(Usage) }
 }
 
-/// The only argument, if any; `Err(Usage)` if there are more.
 fn optional_arg(args: &str) -> Result<Option<&str>, Usage> {
     let mut words = args.split_ascii_whitespace();
     match (words.next(), words.next()) {
@@ -101,7 +93,6 @@ fn write_usage(command: &Command, out: &mut dyn fmt::Write) -> fmt::Result {
     writeln!(out, "usage: {}{space}{}", command.name, command.usage)
 }
 
-/// Lists every command with its help, or shows one command's usage and help.
 fn help(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
     let _ = match optional_arg(args)? {
         None => COMMANDS
@@ -117,8 +108,6 @@ fn help(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
     Ok(())
 }
 
-/// Runs `line`: an empty one does nothing, an unknown command name is reported on `out`,
-/// and so is the command's usage if it refuses its arguments.
 pub fn run(line: &str, out: &mut dyn fmt::Write) {
     let Some((name, args)) = parse(line) else {
         return;
@@ -132,7 +121,6 @@ pub fn run(line: &str, out: &mut dyn fmt::Write) {
     };
 }
 
-/// Every command's name, for Tab completion.
 pub fn names() -> impl Iterator<Item = &'static str> {
     COMMANDS.iter().map(|command| command.name)
 }

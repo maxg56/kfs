@@ -1,5 +1,3 @@
-//! Segment descriptors: their encoding and the access byte and flag values the table uses.
-
 /// Largest limit (20 bits); with [`GRANULARITY_32`] it counts 4 KiB pages, so 4 GiB.
 pub(super) const FLAT_LIMIT: u32 = 0xF_FFFF;
 
@@ -18,7 +16,6 @@ pub(super) const USER_DATA_ACCESS: u8 = 0xF2;
 /// 1100: limit in 4 KiB pages, 32-bit segment, not 64-bit code, AVL unused.
 pub(super) const GRANULARITY_32: u8 = 0xC;
 
-/// One 8-byte segment descriptor, in the layout the CPU reads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(transparent)]
 pub struct Descriptor(pub(super) u64);
@@ -62,7 +59,6 @@ impl Descriptor {
         self.access() & 1 << 7 != 0
     }
 
-    /// Descriptor privilege level: the ring allowed to use the segment.
     pub fn dpl(self) -> u8 {
         self.access() >> 5 & 0b11
     }

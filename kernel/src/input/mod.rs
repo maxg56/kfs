@@ -1,6 +1,3 @@
-//! The entry point of keys: the `kmain` loop hands each key it takes from the key queue
-//! to [`dispatch`].
-
 use crate::drivers::keyboard::Key;
 use crate::shell::Shell;
 use crate::{stack, terminal};

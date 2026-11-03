@@ -1,5 +1,3 @@
-//! The hardware cursor, through the CRT controller's registers.
-
 use super::{HEIGHT, WIDTH};
 use crate::arch::x86::port::{inb, outb};
 
@@ -32,7 +30,6 @@ pub(super) unsafe fn crtc_write(register: u8, value: u8) {
     }
 }
 
-/// Moves the hardware cursor to (`row`, `col`).
 pub fn move_cursor(row: usize, col: usize) {
     assert!(row < HEIGHT && col < WIDTH);
     let position = (row * WIDTH + col) as u16;
@@ -43,7 +40,6 @@ pub fn move_cursor(row: usize, col: usize) {
     }
 }
 
-/// Shows or hides the hardware cursor, wherever it is.
 pub fn set_cursor_visible(visible: bool) {
     let start = crtc_read(CURSOR_START);
     let start = if visible {
@@ -55,7 +51,6 @@ pub fn set_cursor_visible(visible: bool) {
     unsafe { crtc_write(CURSOR_START, start) };
 }
 
-/// Whether the hardware cursor is shown.
 #[cfg(test)]
 pub fn cursor_visible() -> bool {
     crtc_read(CURSOR_START) & CURSOR_DISABLE == 0

@@ -1,6 +1,5 @@
 use super::*;
 
-/// An info structure with `flags` and a map of `len` bytes at `addr`.
 fn info(flags: u32, len: u32, addr: u32) -> [u8; INFO_SIZE as usize] {
     let mut info = [0; INFO_SIZE as usize];
     info[0..4].copy_from_slice(&flags.to_le_bytes());

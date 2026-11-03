@@ -1,11 +1,7 @@
-//! x86 port I/O.
-//!
 //! `outl` only serves the test harness so far; drop its `allow` once other Kernel code uses it.
 
 use core::arch::asm;
 
-/// Writes a byte to an I/O port.
-///
 /// # Safety
 /// Writing to an arbitrary port can reconfigure hardware; the caller must know what lives there.
 pub unsafe fn outb(port: u16, value: u8) {
@@ -14,8 +10,6 @@ pub unsafe fn outb(port: u16, value: u8) {
     };
 }
 
-/// Writes a double word to an I/O port.
-///
 /// # Safety
 /// Same as [`outb`].
 #[cfg_attr(not(test), allow(dead_code))]
@@ -25,8 +19,6 @@ pub unsafe fn outl(port: u16, value: u32) {
     };
 }
 
-/// Reads a byte from an I/O port.
-///
 /// # Safety
 /// Reading some ports has side effects (e.g. acknowledging a device); the caller must know what lives there.
 pub unsafe fn inb(port: u16) -> u8 {

@@ -1,5 +1,3 @@
-//! PS/2 keyboard: turns scancodes (set 1) into [`Key`] events.
-//!
 //! [`poll`] is the producer: it reads the controller, decodes and pushes into a lock-free
 //! [`KeyQueue`]. Everything else takes keys with [`next_key`] and never sees a port, so
 //! KFS-4 can call [`poll`] from IRQ1 instead of the `kmain` loop without touching callers.
@@ -18,7 +16,6 @@ pub use queue::KeyQueue;
 
 /// PS/2 controller status port; bit 0 says the output buffer holds a byte.
 const STATUS_PORT: u16 = 0x64;
-/// PS/2 controller data port.
 const DATA_PORT: u16 = 0x60;
 const OUTPUT_FULL: u8 = 1;
 /// Status bit: the waiting byte comes from the auxiliary device (a PS/2 mouse), not the keyboard.
@@ -27,7 +24,6 @@ const FROM_AUX: u8 = 0x20;
 /// A key press, with the layout and Shift already applied. Releases are never reported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
-    /// A printable ASCII character.
     Char(char),
     Enter,
     Backspace,
@@ -45,8 +41,6 @@ pub enum Key {
     Function(u8),
 }
 
-/// The driver's state: [`poll`], the producer, owns `decoder` and pushes to `keys`;
-/// [`next_key`], the consumer, pops.
 struct Keyboard {
     decoder: UnsafeCell<Decoder>,
     keys: KeyQueue,

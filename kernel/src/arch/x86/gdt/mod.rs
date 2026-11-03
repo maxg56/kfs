@@ -15,22 +15,15 @@ use descriptor::{
 };
 use guard::conflict;
 
-/// Where the table lives.
 const ADDRESS: u32 = 0x800;
 
-/// Kernel code, ring 0 (index 1, RPL 0).
 pub const KERNEL_CODE: u16 = 1 << 3;
-/// Kernel data, ring 0 (index 2, RPL 0).
 pub const KERNEL_DATA: u16 = 2 << 3;
-/// Kernel stack, ring 0 (index 3, RPL 0).
 pub const KERNEL_STACK: u16 = 3 << 3;
-/// User code, ring 3 (index 4, RPL 3).
 #[cfg_attr(not(test), allow(dead_code))] // used once ring 3 exists
 pub const USER_CODE: u16 = 4 << 3 | 3;
-/// User data, ring 3 (index 5, RPL 3).
 #[cfg_attr(not(test), allow(dead_code))] // used once ring 3 exists
 pub const USER_DATA: u16 = 5 << 3 | 3;
-/// User stack, ring 3 (index 6, RPL 3).
 #[cfg_attr(not(test), allow(dead_code))] // used once ring 3 exists
 pub const USER_STACK: u16 = 6 << 3 | 3;
 
@@ -45,7 +38,6 @@ const TABLE: &[Descriptor] = &[
     Descriptor::new(0, FLAT_LIMIT, USER_DATA_ACCESS, GRANULARITY_32), // stack
 ];
 
-/// Size of the table in bytes.
 const SIZE: u32 = size_of_val(TABLE) as u32;
 
 /// The GDTR: the table's last valid byte offset and its linear address.
@@ -100,7 +92,6 @@ pub fn init(multiboot_info: u32) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Reads the GDTR.
 pub fn sgdt() -> Gdtr {
     let mut gdtr = Gdtr { limit: 0, base: 0 };
     // SAFETY: `sgdt` only stores the GDTR into `gdtr`.
@@ -108,7 +99,6 @@ pub fn sgdt() -> Gdtr {
     gdtr
 }
 
-/// The descriptors of the table the CPU uses now, read through the GDTR.
 pub fn entries() -> impl Iterator<Item = Descriptor> {
     let Gdtr { limit, base } = sgdt();
     let table = base as *const Descriptor;

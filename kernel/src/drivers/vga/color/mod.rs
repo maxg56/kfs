@@ -1,6 +1,3 @@
-//! Colours and cells as the VGA buffer stores them.
-
-/// The 16 colours of the VGA text-mode palette.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Color {
@@ -23,7 +20,6 @@ pub enum Color {
 }
 
 impl Color {
-    /// Every colour in palette order, with its kebab-case name.
     const NAMES: [(Self, &'static str); 16] = [
         (Self::Black, "black"),
         (Self::Blue, "blue"),
@@ -43,7 +39,6 @@ impl Color {
         (Self::White, "white"),
     ];
 
-    /// Every colour, in palette order.
     pub fn all() -> impl Iterator<Item = Self> {
         Self::NAMES.into_iter().map(|(color, _)| color)
     }
@@ -62,7 +57,6 @@ impl Color {
     }
 }
 
-/// A foreground and background colour, packed as the VGA buffer stores them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ColorCode(u8);
 
@@ -76,7 +70,6 @@ impl ColorCode {
     }
 }
 
-/// One character as shown on the VGA buffer, with its colours.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Cell {
     pub byte: u8,

@@ -8,7 +8,6 @@
 
 use crate::arch::x86;
 
-/// A Symbol table's bytes.
 pub struct Table<'a>(&'a [u8]);
 
 impl<'a> Table<'a> {
@@ -51,7 +50,6 @@ impl<'a> Table<'a> {
     }
 }
 
-/// The running Kernel's own Symbol table.
 pub fn table() -> Table<'static> {
     Table::new(x86::symbol_table())
 }

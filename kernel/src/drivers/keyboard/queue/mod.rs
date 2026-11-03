@@ -1,5 +1,3 @@
-//! The key queue between the keyboard's producer and its consumer.
-
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
@@ -46,7 +44,6 @@ impl KeyQueue {
         true
     }
 
-    /// Takes the oldest key, or `None` if the queue is empty. Consumer side only.
     pub fn pop(&self) -> Option<Key> {
         let head = self.head.load(Ordering::Relaxed); // only this side writes it
         if self.tail.load(Ordering::Acquire) == head {

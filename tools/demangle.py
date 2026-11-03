@@ -18,7 +18,6 @@ class Bad(Exception):
 
 
 class V0:
-    """A v0 name read as a path, from `pos` on."""
 
     def __init__(self, text, pos):
         self.s, self.i = text, pos
@@ -49,7 +48,6 @@ class V0:
         return n + 1
 
     def ident(self):
-        """(disambiguator, name) of an identifier."""
         disambiguator = self.base62() if self.opt("s") else 0
         m = NUMBER.match(self.s, self.i)
         self.i = m.end()
@@ -91,7 +89,6 @@ class V0:
         raise Bad
 
     def const(self):
-        """A const generic argument: its type, then its value up to `_`."""
         self.ty()
         self.opt("n")
         while not self.opt("_"):

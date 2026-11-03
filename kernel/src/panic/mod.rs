@@ -1,6 +1,3 @@
-//! Kernel panics, which show the CPU state and stop the Kernel for good, and Kernel
-//! errors, which are only reported.
-
 mod context;
 
 use core::fmt::{self, Write as _};
@@ -27,7 +24,6 @@ pub fn fatal(reason: impl fmt::Display, ctx: &Context) -> ! {
     x86::halt_forever()
 }
 
-/// The Kernel's panic handler: a Kernel panic with the registers as they are here.
 #[cfg(not(test))]
 pub fn handle(info: &PanicInfo) -> ! {
     fatal(Reason(info), &Context::current())

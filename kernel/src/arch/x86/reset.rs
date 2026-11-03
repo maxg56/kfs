@@ -1,9 +1,6 @@
-//! Restarting the machine.
-
 use super::port;
 use core::arch::asm;
 
-/// 8042 keyboard controller command and status port.
 const PS2_COMMAND: u16 = 0x64;
 /// Status bit: the controller's input buffer is full, so it isn't ready for a command.
 const PS2_INPUT_FULL: u8 = 1 << 1;

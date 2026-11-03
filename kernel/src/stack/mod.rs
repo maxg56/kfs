@@ -1,6 +1,3 @@
-//! A readable dump of the Kernel stack, from ESP up to the top the Boot stub set, and a
-//! trace of its frames by walking the EBP chain.
-
 use crate::drivers::vga::HEIGHT;
 
 mod dump;

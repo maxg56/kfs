@@ -1,5 +1,3 @@
-//! The debug Shell: reads lines from the Active Terminal and runs built-in commands.
-//!
 //! The `kmain` loop owns the [`Shell`] and hands it keys with no lock held; commands
 //! print through a `fmt::Write` sink that takes the Terminals' lock per write.
 
@@ -18,8 +16,6 @@ use editor::{Edit, History, LineEditor};
 
 const PROMPT: &str = "kfs> ";
 
-/// Per Terminal: the pending line, the Command history and whether it has shown its
-/// first prompt.
 pub struct Shell {
     editors: [LineEditor; terminal::COUNT],
     histories: [History; terminal::COUNT],
@@ -39,16 +35,12 @@ impl Shell {
         }
     }
 
-    /// Prints the prompt on the Active Terminal if it never showed one.
     pub fn prompt_once(&mut self) {
         if !core::mem::replace(&mut self.prompted[self.active], true) {
             let _ = Writer.write_str(PROMPT);
         }
     }
 
-    /// Edits the Active Terminal's line and shows the change: Up and Down recall the
-    /// Command history, Tab completes a command name, Enter runs the line and prints the
-    /// prompt again. PgUp, PgDn and function keys go to [`terminal::echo`].
     pub fn key(&mut self, key: Key) {
         let editor = &mut self.editors[self.active];
         let history = &mut self.histories[self.active];
@@ -98,15 +90,12 @@ impl Shell {
         self.show_input();
     }
 
-    /// Prints the prompt and the Active Terminal's pending line, e.g. after output
-    /// that didn't come from the Shell.
     pub fn redraw(&self) {
         terminal::fresh_line(); // the input is rewritten from the prompt's end, column 5
         let _ = Writer.write_str(PROMPT);
         self.show_input();
     }
 
-    /// Rewrites the Active Terminal's line after the prompt, the cursor in place.
     fn show_input(&self) {
         let editor = &self.editors[self.active];
         terminal::rewrite_input(PROMPT.len(), editor.as_str(), editor.cursor());

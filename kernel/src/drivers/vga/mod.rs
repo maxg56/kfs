@@ -28,7 +28,6 @@ pub fn init() {
     }
 }
 
-/// The cell shown at (`row`, `col`).
 #[cfg(test)]
 pub fn read_at(row: usize, col: usize) -> Cell {
     assert!(row < HEIGHT && col < WIDTH);

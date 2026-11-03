@@ -50,7 +50,6 @@ class Monitor:
 
 
 def steps(m):
-    """Each step acts, then yields (name, what its screenshot must show)."""
     yield "boot", ('"42" in large letters, one colour per line (light red, yellow, light green, light cyan, '
                    'light blue, light magenta, white, light grey); below, 16 solid background swatches from black '
                    'to white, the bright ones not blinking; then "kfs> " with the underline cursor after it')

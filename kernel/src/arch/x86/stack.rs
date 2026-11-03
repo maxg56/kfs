@@ -1,5 +1,3 @@
-//! The Kernel stack's raw accessors.
-
 use core::arch::asm;
 
 unsafe extern "C" {
@@ -16,7 +14,6 @@ pub fn stack_bounds() -> (usize, usize) {
     )
 }
 
-/// The caller's stack pointer.
 #[inline(always)]
 pub fn esp() -> usize {
     let esp;

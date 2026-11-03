@@ -1,21 +1,15 @@
-//! A Terminal's ring of lines, its cursor and colour, and writing to them.
-
 use crate::drivers::vga::{Cell, ColorCode, WIDTH};
 
 use super::{BLANK_LINE, CAPACITY, to_vga_byte};
 
 mod edit;
 
-/// A Terminal's contents, cursor and colour, kept apart from the VGA buffer it may be shown on.
 pub struct Terminal {
-    /// A ring of the last [`CAPACITY`] lines, oldest at `oldest`, newest (the cursor's) at `newest`.
     pub(super) lines: [[Cell; WIDTH]; CAPACITY],
     /// Index in `lines` of the oldest line kept. Stored rather than derived from the line
     /// count, so the cursor may later move back to an earlier line.
     pub(super) oldest: usize,
-    /// Index in `lines` of the line the cursor is on.
     pub(super) newest: usize,
-    /// Colours given to the characters printed from now on.
     pub(super) color: ColorCode,
     pub(super) col: usize,
     /// The last character filled a line, so the cursor already moved to the next one;
@@ -44,12 +38,10 @@ impl Terminal {
         }
     }
 
-    /// Sets the colours of everything printed from now on.
     pub fn set_color(&mut self, color: ColorCode) {
         self.color = color;
     }
 
-    /// Writes `s` at the cursor, wrapping at the end of a line; `\n` starts a new line.
     pub fn print(&mut self, s: &str) {
         for c in s.chars() {
             self.write_byte(if c == '\n' { b'\n' } else { to_vga_byte(c) });
@@ -78,7 +70,6 @@ impl Terminal {
         }
     }
 
-    /// A line of spaces in the current colour.
     fn blank_line(&self) -> [Cell; WIDTH] {
         [Cell {
             byte: b' ',
@@ -86,8 +77,7 @@ impl Terminal {
         }; WIDTH]
     }
 
-    /// Moves to the start of a new line, blank in the current colour. Once `CAPACITY`
-    /// lines are kept, the new line takes the place of the oldest, which is dropped.
+    /// Once `CAPACITY` lines are kept, the new line takes the place of the oldest, which is dropped.
     /// `continued` says the previous line filled all columns rather than ending with `\n`.
     fn new_line(&mut self, continued: bool) {
         self.newest = (self.newest + 1) % CAPACITY;
@@ -103,8 +93,6 @@ impl Terminal {
         }
     }
 
-    /// Blanks the Terminal in its current colour and puts the cursor and the view back
-    /// at the top; the Scrollback is emptied too.
     pub fn clear(&mut self) {
         self.oldest = 0;
         self.newest = 0;

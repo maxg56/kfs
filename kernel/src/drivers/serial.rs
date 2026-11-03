@@ -1,5 +1,3 @@
-//! The first serial port (COM1, a 16550 UART), used to report test results to the host.
-
 use core::fmt;
 
 use crate::arch::x86::port::{inb, outb};
@@ -17,8 +15,6 @@ const TRANSMIT_EMPTY: u8 = 0x20;
 pub struct Serial;
 
 impl Serial {
-    /// Configures COM1 for 38400 baud, 8 data bits, no parity, one stop bit, polled.
-    /// Running it again just resets the UART to the same configuration.
     pub fn init() {
         // SAFETY: these are COM1's own registers, programmed with the standard 16550 sequence.
         unsafe {
@@ -48,7 +44,6 @@ impl fmt::Write for Serial {
     }
 }
 
-/// Prints to COM1, like `print!`.
 #[macro_export]
 macro_rules! serial_print {
     ($($arg:tt)*) => {{
@@ -57,7 +52,6 @@ macro_rules! serial_print {
     }};
 }
 
-/// Prints a line to COM1, like `println!`.
 #[macro_export]
 macro_rules! serial_println {
     () => { $crate::serial_print!("\n") };

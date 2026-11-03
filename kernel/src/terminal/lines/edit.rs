@@ -1,5 +1,3 @@
-//! Erasing and rewriting what a Terminal's cursor line holds.
-
 use crate::drivers::vga::{Cell, WIDTH};
 
 use super::Terminal;

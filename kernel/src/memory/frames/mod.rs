@@ -10,18 +10,14 @@ mod init;
 /// Bitmap words for every Frame of 4 GiB: 2^20 bits, 128 KiB of .bss.
 pub const WORDS: usize = (1 << 20) / 32;
 
-/// Why a Frame request was refused; none of these is fatal.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FrameError {
     Unaligned,
-    /// Not usable RAM, or kept for the Kernel and the loader.
     Reserved,
     InUse,
-    /// Freed while already free.
     NotAllocated,
 }
 
-/// Frames of usable RAM handed to the manager at init, and how they are split now.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stats {
     pub total: u32,

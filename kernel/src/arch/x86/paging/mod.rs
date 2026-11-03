@@ -12,7 +12,6 @@ pub use entry::{Entry, WRITABLE};
 use super::cpu::load_cr3;
 use super::image::{KERNEL_VMA, kernel_image};
 
-/// The directory entry that maps the directory onto itself.
 pub const RECURSIVE: usize = 1023;
 /// Where the recursive entry shows the Page Tables (`TABLES + index * 4096`)...
 const TABLES: u32 = (RECURSIVE as u32) << 22;
@@ -23,7 +22,6 @@ const DIRECTORY: u32 = TABLES | (RECURSIVE as u32) << 12;
 const BOOT_MAPPED: u32 = 0x40_0000;
 /// End of the physical memory mapped onto itself for good: the first MiB (ADR 0006).
 const IDENTITY_END: u32 = 0x10_0000;
-/// Entries in a Page Directory or a Page Table.
 const ENTRIES: usize = 1024;
 
 /// A Page Table: 1024 entries, each mapping a 4 KiB Page; 4 KiB-aligned, as CR3 and the
@@ -31,11 +29,8 @@ const ENTRIES: usize = 1024;
 #[repr(C, align(4096))]
 pub struct PageTable(pub [Entry; ENTRIES]);
 
-/// A Page Directory has the same layout: each entry maps 4 MiB through a Page Table.
 pub type PageDirectory = PageTable;
 
-/// Splits a virtual address 10 + 10 + 12: its directory index, its Page Table index and
-/// its offset in the Page.
 pub fn split(addr: u32) -> (usize, usize, u32) {
     (
         (addr >> 22) as usize,
@@ -128,7 +123,6 @@ pub fn directory() -> Option<u32> {
     Some(DIRECTORY_FRAME.load(Ordering::Relaxed)).filter(|&d| d != 0)
 }
 
-/// The Page Directory's entry for `addr`, through the recursive mapping.
 #[cfg_attr(not(test), allow(dead_code))] // the page API (KFS-3) uses it
 pub fn directory_entry(addr: u32) -> Option<Entry> {
     directory()?;

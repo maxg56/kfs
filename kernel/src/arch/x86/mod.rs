@@ -1,5 +1,3 @@
-//! The only module allowed to contain inline assembly, and the Kernel stack's raw accessors.
-
 mod cpu;
 pub mod gdt;
 mod image;

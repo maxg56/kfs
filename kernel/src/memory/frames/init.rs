@@ -1,5 +1,3 @@
-//! Filling the bitmap from the Multiboot memory map.
-
 use core::ops::Range;
 
 use super::FrameAllocator;

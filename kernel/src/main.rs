@@ -23,11 +23,8 @@ use core::panic::PanicInfo;
 
 use shell::Shell;
 
-/// The value a Multiboot (v1) loader leaves in EAX when it hands over control.
 const MULTIBOOT_BOOTLOADER_MAGIC: u32 = 0x2BAD_B002;
 
-/// Rust entry point, called by the Boot stub once a stack is set up.
-///
 /// `info` is the physical address of the Multiboot information structure: the GDT's
 /// placement check and the Memory map read it.
 #[unsafe(no_mangle)]
@@ -62,7 +59,6 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     }
 }
 
-/// Stops the boot: shows why on the Terminal, or fails the test run.
 fn refuse(reason: &str) -> ! {
     terminal::init();
     kprintln!("{}", reason);

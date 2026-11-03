@@ -1,9 +1,5 @@
-//! The fixed-size line the [`LineEditor`](super::LineEditor) and the
-//! [`History`](super::History) store.
-
 use super::LINE_MAX;
 
-/// Printable ASCII in a fixed-size buffer.
 #[derive(Clone, Copy)]
 pub struct Line {
     pub bytes: [u8; LINE_MAX],
@@ -20,7 +16,6 @@ impl Line {
         ascii(&self.bytes[..self.len])
     }
 
-    /// Replaces the contents with `text`, cut to [`LINE_MAX`].
     pub fn set(&mut self, text: &str) {
         self.len = text.len().min(LINE_MAX);
         self.bytes[..self.len].copy_from_slice(&text.as_bytes()[..self.len]);

@@ -1,11 +1,7 @@
-//! What the Kernel shows at boot: "42" in large coloured letters, and the 16 VGA colours
-//! as backgrounds, so colour support is visible at a glance.
-
 use crate::drivers::vga::{Color, ColorCode};
 use crate::terminal::set_color;
 use crate::{kprint, kprintln};
 
-/// "42", one colour per line.
 const ART: [(&str, Color); 8] = [
     (r" /$$   /$$  /$$$$$$ ", Color::LightRed),
     (r"| $$  | $$ /$$__  $$", Color::Yellow),
@@ -17,7 +13,6 @@ const ART: [(&str, Color); 8] = [
     (r"      |__/|________/", Color::LightGrey),
 ];
 
-/// Columns each palette colour takes.
 const SWATCH: &str = "    ";
 
 /// Prints the banner on the Active Terminal, leaving its colour back at the default.

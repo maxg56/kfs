@@ -1,10 +1,8 @@
-//! The [`LineEditor`]: builds a line from keys, with a cursor.
-
 use super::line::{Line, ascii};
 use super::{Edit, LINE_MAX};
 use crate::drivers::keyboard::Key;
 
-/// Builds a line from keys, with a cursor in `0..=len`. Knows nothing about commands.
+/// The cursor is in `0..=len`.
 pub struct LineEditor {
     line: Line,
     cursor: usize,
@@ -18,9 +16,6 @@ impl LineEditor {
         }
     }
 
-    /// Applies `key`: a printable ASCII character is inserted at the cursor if there is
-    /// room, Backspace and Delete remove the character before and under it, Left, Right,
-    /// Home and End move it, Enter returns the line.
     pub fn key(&mut self, key: Key) -> Edit<'_> {
         let len = self.line.len;
         match key {
@@ -65,25 +60,21 @@ impl LineEditor {
         self.line.len -= 1;
     }
 
-    /// Inserts `text` at the cursor, as far as it fits.
     pub fn insert(&mut self, text: &str) {
         for c in text.chars() {
             self.key(Key::Char(c));
         }
     }
 
-    /// Replaces the whole line with `text`, the cursor at its end.
     pub fn replace(&mut self, text: &str) {
         self.line.set(text);
         self.cursor = self.line.len;
     }
 
-    /// The line typed so far.
     pub fn as_str(&self) -> &str {
         self.line.as_str()
     }
 
-    /// Where the next character goes, in characters from the start of the line.
     pub fn cursor(&self) -> usize {
         self.cursor
     }

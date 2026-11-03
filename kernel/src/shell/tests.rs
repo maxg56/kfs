@@ -1,7 +1,6 @@
 use super::*;
 use crate::testing::Buffer;
 
-/// The VGA buffer's characters on the hardware cursor's row, up to the cursor.
 fn before_cursor() -> Buffer<80> {
     use crate::drivers::vga::{hardware_cursor, read_at};
     let (row, col) = hardware_cursor();
@@ -49,7 +48,6 @@ fn each_terminal_keeps_its_own_pending_line() {
     shell.key(Key::Function(1));
 }
 
-/// The VGA buffer's characters on the hardware cursor's row, and the cursor's column.
 fn input_row() -> (Buffer<80>, usize) {
     use crate::drivers::vga::{WIDTH, hardware_cursor, read_at};
     let (row, col) = hardware_cursor();
@@ -60,7 +58,6 @@ fn input_row() -> (Buffer<80>, usize) {
     (text, col)
 }
 
-/// Gives `shell` a fresh prompt on Terminal `n`, whatever earlier tests left there.
 fn fresh_prompt(shell: &mut Shell, n: u8) {
     shell.key(Key::Function(n));
     shell.key(Key::Enter);

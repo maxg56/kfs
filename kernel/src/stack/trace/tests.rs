@@ -15,12 +15,10 @@ fn stack_word_reads_only_aligned_words_on_the_stack() {
 
 const BASE: usize = 0x0010_0000;
 
-/// Walks a fake stack of `words` at [`BASE`] from `ebp`.
 fn walk_fake(words: &[u32], ebp: usize) -> Buffer<512> {
     walk_named(words, ebp, &Table::new(&[]))
 }
 
-/// [`walk_fake`], naming functions from `names`.
 fn walk_named(words: &[u32], ebp: usize, names: &Table) -> Buffer<512> {
     let mut out = Buffer::default();
     let top = BASE + size_of_val(words);

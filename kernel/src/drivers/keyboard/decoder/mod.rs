@@ -1,5 +1,3 @@
-//! Scancode set 1: turns the bytes the PS/2 controller sends into [`Key`] presses.
-
 use super::{Key, Layout};
 
 /// The scancode prefix of extended keys such as PgUp, PgDn and the arrows; without it,
@@ -24,7 +22,6 @@ const END: u8 = 0x4F;
 const DOWN: u8 = 0x50;
 const DELETE: u8 = 0x53;
 
-/// Scancode state: which Shift keys are down and whether an `0xE0` prefix came first.
 pub struct Decoder {
     layout: &'static Layout,
     left_shift: bool,
@@ -42,7 +39,6 @@ impl Decoder {
         }
     }
 
-    /// Consumes one scancode byte; returns the key it completes, if it is a press of one we know.
     pub fn feed(&mut self, scancode: u8) -> Option<Key> {
         if scancode == EXTENDED {
             self.extended = true;

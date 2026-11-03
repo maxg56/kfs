@@ -44,7 +44,6 @@ impl Region {
 pub struct MemoryMap {
     regions: [Region; MAX_REGIONS],
     len: usize,
-    /// Physical bounds of the info structure and of the map buffer.
     pub info: Range<u32>,
     pub buffer: Range<u32>,
 }
@@ -61,7 +60,6 @@ impl MemoryMap {
         buffer: 0..0,
     };
 
-    /// A map of `regions`, for tests.
     #[cfg(test)]
     pub fn of(regions: &[Region]) -> Self {
         let mut map = Self::EMPTY;

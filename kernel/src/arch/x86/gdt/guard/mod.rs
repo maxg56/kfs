@@ -1,5 +1,3 @@
-//! The guard that keeps the table off the Multiboot information and the Kernel.
-
 use core::ops::Range;
 
 use crate::arch::x86::kernel_image;

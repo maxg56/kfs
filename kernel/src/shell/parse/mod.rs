@@ -1,8 +1,3 @@
-//! Splits a Shell line into a command name and its arguments. The arguments are the
-//! words between spaces (`split_ascii_whitespace`): no quoting, no allocation.
-
-/// The command name and what follows it, both without surrounding spaces; `None` for
-/// a blank line.
 pub fn parse(line: &str) -> Option<(&str, &str)> {
     let line = line.trim();
     if line.is_empty() {

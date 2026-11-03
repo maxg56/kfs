@@ -1,6 +1,3 @@
-//! In-kernel test harness: runs every `#[test_case]` inside QEMU, reports over serial,
-//! and exits QEMU through its `isa-debug-exit` device so `make test` passes or fails.
-
 use core::any::type_name;
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -32,7 +29,6 @@ fn exit_qemu(code: ExitCode) -> ! {
     halt_forever()
 }
 
-/// A test the runner can name and run.
 pub trait Testable: Sync {
     fn run(&self);
 }
@@ -74,7 +70,6 @@ type Tests = &'static [&'static dyn Testable];
 static TESTS: SpinLock<Tests> = SpinLock::new(&[]);
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-/// Called by the generated `test_main` with every `#[test_case]` in the crate.
 pub fn runner(tests: &[&dyn Testable]) -> ! {
     // SAFETY: `runner` never returns, so the caller's frame, and `tests` with it, is never freed.
     let tests: Tests = unsafe { core::mem::transmute(tests) };
@@ -117,7 +112,6 @@ pub fn panic(info: &PanicInfo) -> ! {
     exit_qemu(ExitCode::Failure)
 }
 
-/// Fails the test run before any test starts, e.g. when the Kernel wasn't booted properly.
 pub fn abort(reason: &str) -> ! {
     Serial::init();
     serial_println!("test run aborted: {}", reason);

@@ -1,21 +1,13 @@
-//! The Command history of one Terminal's Shell.
-
 use super::line::Line;
 
-/// Lines a [`History`] keeps.
 const HISTORY: usize = 8;
 
-/// The Command history: a ring of the last [`HISTORY`] lines run, and where Up and Down
-/// have got to in it.
 pub struct History {
     lines: [Line; HISTORY],
-    /// Index in `lines` of the newest line.
     newest: usize,
-    /// How many lines are kept, at most [`HISTORY`].
     count: usize,
     /// How many lines back the recalled one is; 0 for the draft.
     back: usize,
-    /// The line being typed when Up first recalled one.
     draft: Line,
 }
 

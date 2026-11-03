@@ -171,7 +171,7 @@ fn rewrite_input_replaces_the_rest_of_the_line_and_places_the_cursor() {
     assert_eq!(terminal.char_at(0, 5), b' ');
     assert_eq!(terminal.char_at(0, WIDTH - 1), b' ');
     assert_eq!(terminal.cursor(), (0, 3));
-    terminal.print("\n"); // ends the line normally
+    terminal.print("\n");
     assert_eq!(terminal.cursor(), (1, 0));
 }
 
@@ -187,7 +187,7 @@ fn clear_blanks_the_terminal_and_empties_the_scrollback() {
     let mut terminal = Terminal::new();
     print_numbered_lines(&mut terminal, 40);
     for _ in 0..WIDTH {
-        terminal.print("x"); // ends on an automatic wrap
+        terminal.print("x");
     }
     terminal.page_up();
     let yellow = ColorCode::new(Color::Yellow, Color::Black);

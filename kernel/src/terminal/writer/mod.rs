@@ -1,6 +1,3 @@
-//! Formatted output to the Active Terminal: `Writer`, `kprint!` and `kprintln!`, Kernel
-//! errors and the Kernel panic screen.
-
 use core::fmt;
 
 use super::lines::Terminal;
@@ -15,7 +12,6 @@ impl fmt::Write for Terminal {
     }
 }
 
-/// Backs [`kprint!`]: writes to the Active Terminal, then shows it on the VGA buffer.
 #[doc(hidden)]
 pub fn _print(args: fmt::Arguments) {
     use fmt::Write as _;
@@ -45,8 +41,7 @@ impl Drop for Writer {
     }
 }
 
-/// Starts a line on `terminal` unless its cursor already starts one, prints `args` on
-/// it in `color` and ends the line; the next one is blank in the Terminal's own colours.
+/// The line after it is blank in the Terminal's own colours, not in `color`.
 /// Returns the index in `lines` of the line `args` starts on.
 fn print_line_in(terminal: &mut Terminal, color: ColorCode, args: fmt::Arguments) -> usize {
     use fmt::Write as _;
@@ -61,10 +56,6 @@ fn print_line_in(terminal: &mut Terminal, color: ColorCode, args: fmt::Arguments
     start
 }
 
-/// Backs [`kernel_error!`]: prints `kernel error: <args>` in [`ERROR_COLOR`] on a line of
-/// its own of the Active Terminal, then shows it on the VGA buffer.
-///
-/// [`kernel_error!`]: crate::kernel_error
 pub fn print_error(args: fmt::Arguments) {
     let mut terminals = TERMINALS.lock();
     let terminal = terminals.active();
@@ -73,13 +64,9 @@ pub fn print_error(args: fmt::Arguments) {
     terminal.show();
 }
 
-/// Writes a Kernel panic on Terminal 1: [`PanicWriter::new`] prints its message, and what
-/// is then written follows in the Terminal's own colours. A write that would start on the
-/// VGA buffer's last row counting from the message's fails, so the message stays in view
-/// whatever follows (e.g. a long stack trace is cut short). The VGA buffer shows the
-/// result when the `PanicWriter` is dropped.
+/// A write that would start on the VGA buffer's last row counting from the panic message's
+/// fails, so the message stays in view whatever follows (e.g. a long stack trace is cut short).
 pub struct PanicWriter {
-    /// Index in `lines` of the message's first line.
     start: usize,
 }
 
@@ -122,13 +109,11 @@ impl Drop for PanicWriter {
     }
 }
 
-/// Prints to the Active Terminal, like `print!`.
 #[macro_export]
 macro_rules! kprint {
     ($($arg:tt)*) => { $crate::terminal::_print(format_args!($($arg)*)) };
 }
 
-/// Prints a line to the Active Terminal, like `println!`.
 #[macro_export]
 macro_rules! kprintln {
     () => { $crate::kprint!("\n") };

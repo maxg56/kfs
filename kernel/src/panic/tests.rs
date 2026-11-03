@@ -3,8 +3,6 @@ use crate::kprintln;
 use crate::terminal::{self, last_printed_line, vga_bytes_of_row};
 use crate::testing::ShouldPanic;
 
-/// The panic screen is on the VGA buffer, its message the lowest one: the message in
-/// red, naming this file, then three rows of registers, then the stack trace.
 fn shows_the_panic_screen(message: &[u8]) {
     let prefix = b"kernel panic: ";
     let row = (0..HEIGHT)

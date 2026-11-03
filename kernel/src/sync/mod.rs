@@ -5,8 +5,6 @@ use core::marker::PhantomData;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, Ordering};
 
-/// A mutual-exclusion lock that busy-waits until it is free.
-///
 /// It doesn't disable interrupts: nothing runs in interrupt context yet (KFS-4).
 pub struct SpinLock<T> {
     locked: AtomicBool,
@@ -17,7 +15,6 @@ pub struct SpinLock<T> {
 unsafe impl<T: Send> Sync for SpinLock<T> {}
 
 impl<T> SpinLock<T> {
-    /// An unlocked lock around `value`.
     pub const fn new(value: T) -> Self {
         Self {
             locked: AtomicBool::new(false),
@@ -25,7 +22,6 @@ impl<T> SpinLock<T> {
         }
     }
 
-    /// Waits until the lock is free, then holds it until the guard is dropped.
     pub fn lock(&self) -> SpinLockGuard<'_, T> {
         while self
             .locked
@@ -55,7 +51,6 @@ impl<T> SpinLock<T> {
     }
 }
 
-/// Proof that the lock is held; gives access to the value and releases the lock when dropped.
 pub struct SpinLockGuard<'a, T> {
     lock: &'a SpinLock<T>,
     /// Opts out of the automatic `Send`/`Sync`, which would only require `T: Send`.
