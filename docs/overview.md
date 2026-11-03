@@ -53,6 +53,8 @@ kernel/             The Kernel crate (no dependencies)
     terminal/     The Terminals: mod.rs (API), lines/ (mod.rs, edit.rs), scrollback/mod.rs, terminals/mod.rs, writer/mod.rs
     panic/          Kernel panics and Kernel errors: mod.rs, context/mod.rs
     memory/         Physical memory manager: mod.rs (Frame, API), frames/ (mod.rs bitmap, init.rs), pages/mod.rs (page API),
+                    blocks/ (mod.rs block allocator core, header.rs), heap/ (mod.rs kmalloc, kfree, ksize, kbrk; brk.rs the heap's end),
+                    allocator/mod.rs (the `alloc` crate's `#[global_allocator]`)
                     blocks/ (mod.rs block allocator core, header.rs, merge/ coalesce and trim), heap/ (mod.rs kmalloc, kfree, ksize, kbrk; brk.rs the heap's end),
                     region.rs (HeapError, move_brk and the Region both heaps share), vheap/ (mod.rs vmalloc, vfree, vsize, vbrk)
     symbols/        The Symbol table lookup: mod.rs, tests.rs

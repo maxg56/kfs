@@ -10,6 +10,8 @@
 #![warn(missing_docs)]
 #![warn(rustdoc::broken_intra_doc_links)]
 
+extern crate alloc;
+
 mod arch;
 mod banner;
 mod drivers;

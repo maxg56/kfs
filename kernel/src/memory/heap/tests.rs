@@ -1,4 +1,4 @@
-use super::brk::HEAP_LIMIT;
+use super::brk::{BRK, HEAP_LIMIT};
 use super::*;
 use crate::arch::x86::KERNEL_VMA;
 use crate::memory::{
@@ -63,7 +63,8 @@ fn kmalloc_ksize_and_kfree_work_on_the_real_heap() {
 #[test_case]
 fn kmalloc_beyond_the_heap_forces_a_kbrk_and_stays_physically_contiguous() {
     let end = kbrk(0).unwrap().0;
-    let pages = 5;
+    // One Page more than the whole heap, whatever other tests made it grow to.
+    let pages = BRK.lock().len() / FRAME_SIZE as usize + 1;
     let ptr = kmalloc(pages * FRAME_SIZE as usize).unwrap();
     assert!(kbrk(0).unwrap().0 > end);
     assert!(ksize(ptr) >= Some(pages * FRAME_SIZE as usize));

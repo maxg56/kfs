@@ -14,6 +14,7 @@ frequency = "never"
 [unstable]
 # Custom target specs (i686-kfs.json) are a nightly-only feature.
 json-target-spec = true
-# Build `core` for our custom target; `-mem` provides memcpy/memset without libc.
-build-std = ["core", "compiler_builtins"]
+# Build `core` and `alloc` for our custom target (no external crate, ADR 0012).
+build-std = ["core", "compiler_builtins", "alloc"]
+# `-mem` provides memcpy/memset without libc.
 build-std-features = ["compiler-builtins-mem"]

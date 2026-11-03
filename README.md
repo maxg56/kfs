@@ -10,6 +10,8 @@ sudo pacman -S --needed python rustup nasm grub xorriso mtools qemu-system-x86 g
 
 `rust-toolchain.toml` pins the nightly; rustup installs it on first build.
 
+The Kernel uses `core` and `alloc` (`Box`, `Vec`, `String`, on the Kernel heap, ADR 0012), both built with the Kernel; it has no external crate.
+
 ## Commands
 
 | Command      | What it does                                                        |

@@ -1,6 +1,7 @@
 // Paging and the Kernel heaps (KFS-3) are the callers outside the tests.
 #![cfg_attr(not(test), allow(dead_code))]
 
+mod allocator;
 mod blocks;
 mod frames;
 mod heap;
