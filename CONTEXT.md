@@ -70,6 +70,10 @@ _Avoid_: Physical page, block
 The physically contiguous region of Kernel space after the Kernel image, grown Page by Page with `kbrk` and carved into blocks by `kmalloc`; the space above it is left to `vmalloc`.
 _Avoid_: Heap (alone), kernel memory
 
+**Virtual heap**:
+The region of Kernel space from `0xD0000000` to the recursive mapping, contiguous in virtual addresses only (each Page on any free Frame), grown by `vbrk` and carved into blocks by `vmalloc`.
+_Avoid_: vmalloc area, heap (alone)
+
 **Physical memory manager**:
 The bitmap of every Frame below 4 GiB (one bit each, 1 = used) that hands out free Frames of usable RAM.
 _Avoid_: PMM, frame allocator (alone)

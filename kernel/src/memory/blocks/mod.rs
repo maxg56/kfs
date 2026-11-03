@@ -11,6 +11,7 @@
 //! ```
 
 mod header;
+mod merge;
 
 use core::ptr::NonNull;
 
@@ -29,6 +30,10 @@ pub trait Region {
 
     /// Adds at least `min` bytes at the end of the region; `false` if it can't.
     fn grow(&mut self, min: usize) -> bool;
+
+    /// Removes at most `max` bytes from the end of the region, a multiple of [`ALIGN`] of
+    /// its choosing; returns how many.
+    fn shrink(&mut self, max: usize) -> usize;
 }
 
 /// Why [`Blocks::free`] refused a pointer.
@@ -120,30 +125,6 @@ impl<R: Region> Blocks<R> {
             self.write(off, size, true);
         }
         NonNull::from(&mut self.region.bytes()[off + HEADER..]).cast()
-    }
-
-    /// Merges the free neighbours around the block at `freed`, walking from the start up to it.
-    fn coalesce(&mut self, freed: usize) {
-        let len = self.region.bytes().len();
-        let mut off = 0;
-        while off <= freed {
-            let Header { size, used } = self.read(off);
-            let next = off + HEADER + size;
-            let neighbour = if used || next >= len {
-                None
-            } else {
-                Some(self.read(next))
-            };
-            match neighbour {
-                Some(Header {
-                    size: more,
-                    used: false,
-                }) => {
-                    self.write(off, size + HEADER + more, false);
-                }
-                _ => off = next,
-            }
-        }
     }
 }
 

@@ -4,9 +4,9 @@ use crate::testing::ShouldPanic;
 /// A region over an array: the first `len` bytes of `buf` are the region, and it grows up
 /// to the whole array.
 #[repr(align(16))]
-struct Array {
+pub(super) struct Array {
     buf: [u8; 1024],
-    len: usize,
+    pub(super) len: usize,
 }
 
 impl Region for Array {
@@ -22,10 +22,16 @@ impl Region for Array {
         }
         fits
     }
+
+    fn shrink(&mut self, max: usize) -> usize {
+        let cut = max / 64 * 64; // this region gives back 64 bytes at a time
+        self.len -= cut;
+        cut
+    }
 }
 
 /// Blocks over `len` bytes holding one free block.
-fn blocks(len: usize) -> Blocks<Array> {
+pub(super) fn blocks(len: usize) -> Blocks<Array> {
     let mut blocks = Blocks::new(Array {
         buf: [0; 1024],
         len,
@@ -34,7 +40,7 @@ fn blocks(len: usize) -> Blocks<Array> {
     blocks
 }
 
-fn offset(blocks: &mut Blocks<Array>, ptr: NonNull<u8>) -> usize {
+pub(super) fn offset(blocks: &mut Blocks<Array>, ptr: NonNull<u8>) -> usize {
     ptr.as_ptr() as usize - blocks.region.bytes().as_ptr() as usize
 }
 
@@ -63,28 +69,6 @@ fn a_big_block_is_split_and_a_tight_one_given_whole() {
     // 16 bytes would leave a rest that can't hold a header and a block: the whole goes.
     let tight = b.alloc(256 - 2 * HEADER - 32 - HEADER).unwrap();
     assert_eq!(b.size(tight), Some(256 - 2 * HEADER - 32));
-}
-
-#[test_case]
-fn free_merges_with_the_next_and_the_previous_block() {
-    let mut b = blocks(256);
-    let ptrs = [b.alloc(16), b.alloc(16), b.alloc(16)].map(Option::unwrap);
-    b.free(ptrs[0]).unwrap();
-    b.free(ptrs[2]).unwrap(); // merges forward with the rest of the region
-    b.free(ptrs[1]).unwrap(); // merges both ways: one block again
-    let all = b.alloc(256 - HEADER).unwrap();
-    assert_eq!(offset(&mut b, all), HEADER);
-}
-
-#[test_case]
-fn freeing_the_middle_block_first_then_both_sides_leaves_one_block() {
-    let mut b = blocks(256);
-    let ptrs = [b.alloc(16), b.alloc(16), b.alloc(16)].map(Option::unwrap);
-    b.free(ptrs[1]).unwrap();
-    b.free(ptrs[0]).unwrap(); // merges forward with the middle one
-    b.free(ptrs[2]).unwrap(); // merges backward and forward
-    let all = b.alloc(256 - HEADER).unwrap();
-    assert_eq!(offset(&mut b, all), HEADER);
 }
 
 #[test_case]

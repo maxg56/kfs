@@ -1,7 +1,9 @@
 use super::brk::HEAP_LIMIT;
 use super::*;
 use crate::arch::x86::KERNEL_VMA;
-use crate::memory::{FrameError, PhysAddr, WRITABLE, alloc_frame_at, free_frame, stats, translate};
+use crate::memory::{
+    FRAME_SIZE, FrameError, PhysAddr, WRITABLE, alloc_frame_at, free_frame, stats, translate,
+};
 
 #[test_case]
 fn kbrk_grows_by_the_next_frames_and_shrinking_gives_them_back() {

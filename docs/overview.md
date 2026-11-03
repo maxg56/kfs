@@ -2,7 +2,7 @@
 
 kfs is an i386 **Kernel** written in Rust (`no_std`, custom target) for the 42 "Kernel From Scratch" series. GRUB loads it through Multiboot. Milestone KFS-1 is done: boot, a coloured VGA text display, `kprintln!`, a panic screen, keyboard echo, Scrollback and four Terminals.
 
-Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, Higher half, Page Directory, Page Table, Page, Kernel space, User space, Memory map, Frame, Physical memory manager, Kernel heap, GDT, Segment selector, IDT, Exception, Terminal, Active Terminal, VGA buffer, Scrollback, Shell, Command history, Kernel panic, Kernel error, Milestone). Decisions are in the ADRs:
+Vocabulary is defined in [`CONTEXT.md`](../CONTEXT.md) and used as written here (Kernel, Boot stub, Higher half, Page Directory, Page Table, Page, Kernel space, User space, Memory map, Frame, Physical memory manager, Kernel heap, Virtual heap, GDT, Segment selector, IDT, Exception, Terminal, Active Terminal, VGA buffer, Scrollback, Shell, Command history, Kernel panic, Kernel error, Milestone). Decisions are in the ADRs:
 
 - [0001 Kernel written in Rust](adr/0001-kernel-written-in-rust.md)
 - [0002 No external crates](adr/0002-no-external-crates.md)
@@ -53,7 +53,8 @@ kernel/             The Kernel crate (no dependencies)
     terminal/     The Terminals: mod.rs (API), lines/ (mod.rs, edit.rs), scrollback/mod.rs, terminals/mod.rs, writer/mod.rs
     panic/          Kernel panics and Kernel errors: mod.rs, context/mod.rs
     memory/         Physical memory manager: mod.rs (Frame, API), frames/ (mod.rs bitmap, init.rs), pages/mod.rs (page API),
-                    blocks/ (mod.rs block allocator core, header.rs), heap/ (mod.rs kmalloc, kfree, ksize, kbrk; brk.rs the heap's end)
+                    blocks/ (mod.rs block allocator core, header.rs, merge/ coalesce and trim), heap/ (mod.rs kmalloc, kfree, ksize, kbrk; brk.rs the heap's end),
+                    region.rs (HeapError, move_brk and the Region both heaps share), vheap/ (mod.rs vmalloc, vfree, vsize, vbrk)
     symbols/        The Symbol table lookup: mod.rs, tests.rs
     arch/x86/       Inline assembly and port I/O: cpu.rs, image/mod.rs, reset.rs, stack.rs, port.rs, gdt/, idt/, paging/ (entry/, map/)
     drivers/keyboard/ mod.rs (Key, poll, next_key), decoder/mod.rs, layout/mod.rs, queue/mod.rs
@@ -102,13 +103,15 @@ The spaces are named constants in `arch/x86/paging/map/mod.rs`; no other module 
 | Guard (never mapped) | `0x00100000..0x00400000` | — |
 | User space | `0x00400000..0xC0000000` | `USER` (no ring 3 code before KFS-5) |
 | Kernel space | `0xC0000000..0xFFC00000` | supervisor; the Kernel image is fixed at boot |
+| - Kernel image and Kernel heap | `0xC0000000..0xD0000000` (`HEAP_LIMIT`) | physically contiguous heap after the image |
+| - Virtual heap | `0xD0000000..0xFFC00000` (`VHEAP`) | Frames scattered, Pages contiguous |
 | Recursive mapping | `0xFFC00000..` | supervisor, reserved (ADR 0007) |
 
 `arch::x86::paging::map(page, frame, flags, alloc_table)` writes a Page Table entry through the recursive mapping, under a lock: if the directory entry is absent it takes a Frame from `alloc_table`, points the entry at it (`WRITABLE`, plus `USER` in User space, so the Page Table entry decides), zeroes the new table and reloads CR3, so nothing the CPU cached from the table's old bytes survives. It refuses a misaligned Page or Frame, a mapped Page (`AlreadyMapped`), `USER` outside User space or missing inside it (`WrongSpace`), and anything fixed at boot: the identity and guard ranges, the Kernel image, the recursive range (`Reserved`). `unmap` clears the entry, `invlpg`s it and returns the Frame without freeing it; `kernel_bytes` (`map/bytes.rs`, `unsafe`) returns a byte slice over a range of Kernel space whose Pages are all mapped writable, for the Kernel heap (ADR 0011); `translate` returns the physical address and the flags ("get a page"). `memory/pages/mod.rs` wraps them with the `VirtAddr` and `Page` types (a `Page` is 4 KiB-aligned by construction); its `map` also refuses a Frame the Physical memory manager didn't hand out, so the Kernel image or the first MiB can't get a writable alias. It adds `alloc_page` (a free Frame, then `map`; the Frame goes back if `map` refuses: "create a page") and `free_page` (`unmap`, then `free_frame`). Every refusal is a non-fatal `MapError`; only tables that disagree with the Physical memory manager (a mapped Frame it holds free) end in a Kernel panic.
 
 ### Kernel heap
 
-`memory/blocks/mod.rs` is the block allocator core, apart from paging so `vmalloc` (KFS-3) can reuse it: `Blocks<R: Region>` keeps a list of blocks over the bytes of a `Region` (`bytes()` is the whole region, `grow(min)` adds at least `min` bytes at its end). It reads and writes headers through that byte slice (`header.rs`), in safe Rust (ADR 0011). Each block is a 16-byte header followed by its payload, so every payload is 16-aligned:
+`memory/blocks/mod.rs` is the block allocator core, apart from paging so `vmalloc` can reuse it: `Blocks<R: Region>` keeps a list of blocks over the bytes of a `Region` (`bytes()` is the whole region, `grow(min)` adds at least `min` bytes at its end, `shrink(max)` removes some). It reads and writes headers through that byte slice (`header.rs`), in safe Rust (ADR 0011). Each block is a 16-byte header followed by its payload, so every payload is 16-aligned:
 
 ```text
 region start                                               region end
@@ -128,6 +131,12 @@ state: 0 free, 1 used
 ```
 
 `virt = phys + 0xC0000000` all along, so the heap is contiguous in physical memory too. `kbrk(increment)`, like `sbrk`, moves the end by a multiple of 4 KiB and returns the old one: growing takes, one Page at a time, the Frame at the matching physical address with `alloc_frame_at` and maps it; shrinking unmaps and frees, but refuses (`InUse`) to cut into the bytes `kmalloc` has taken; any refusal (`HeapError`: unaligned, past the bounds, in use, Frame already used, Page not mappable) is non-fatal and leaves the end where it was. The heap starts at the first Page after the Kernel image that is followed by 64 free Frames, since the Frames right after the image go to the paging structures at boot. `kmalloc` is `Blocks::alloc` over the heap behind a `SpinLock`, whose `grow` is `kbrk` rounded up to Pages; it returns `None` when it can't grow. `kfree` reports a refused pointer as a Kernel error and carries on; `ksize` gives a used block's size, `None` for anything else.
+
+### Virtual heap
+
+`memory/vheap/mod.rs` is the Virtual heap: the fixed region `VHEAP`, `0xD0000000` (the Kernel heap's limit) up to the recursive mapping at `0xFFC00000`. `vbrk(increment)` is `kbrk` with another page source: growing maps **any** free Frame at the next Page with `alloc_page`, shrinking uses `free_page` (never into the blocks `vmalloc` uses), and it returns the old end; an unaligned or out-of-region increment, a cut into used blocks, or RAM running out is a non-fatal `HeapError` with the end unchanged. `memory/region.rs` holds what both heaps share (the move of the end, the `Region` over a byte slice, the Kernel error for a refused `free`), and `vmalloc`, `vfree` and `vsize` are the same `Blocks` as `kmalloc`, `kfree` and `ksize`, with the same error rules. After a `vfree`, `Blocks::trim` hands the free bytes at the end of the heap back to the region, which `vbrk` turns into whole Pages freed (the Frames return to the Physical memory manager). So `vmalloc` then `vfree` on an empty heap maps and unmaps a Page each time, by design.
+
+**`kmalloc` versus `vmalloc`**: `kmalloc` memory is contiguous in physical memory as well as in virtual memory (`virt = phys + 0xC0000000`), which a device doing DMA needs, but it can only grow where the next Frames are free, in a region capped at 256 MiB. `vmalloc` memory is contiguous in virtual addresses only: each Page may sit on any Frame, so a large block succeeds even when physical memory is fragmented, but it can't be handed to a device that wants physical contiguity, and every Page costs its own Page Table entry.
 
 ### VGA and Terminals
 
