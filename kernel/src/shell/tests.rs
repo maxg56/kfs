@@ -128,7 +128,7 @@ fn each_terminal_recalls_its_own_command_history() {
 fn tab_completes_a_unique_name_and_lists_ambiguous_ones() {
     let mut shell = Shell::new();
     fresh_prompt(&mut shell, 2);
-    type_text(&mut shell, "he");
+    type_text(&mut shell, "hel");
     shell.key(Key::Tab);
     let (row, col) = input_row();
     assert_eq!(row.as_str().trim_end(), "kfs> help");
@@ -162,7 +162,7 @@ fn redraw_starts_the_prompt_on_a_fresh_line() {
 fn tab_adds_no_second_space_before_a_space() {
     let mut shell = Shell::new();
     fresh_prompt(&mut shell, 2);
-    type_text(&mut shell, "he lp");
+    type_text(&mut shell, "hel lp");
     for key in [Key::Left, Key::Left, Key::Left, Key::Tab] {
         shell.key(key);
     }

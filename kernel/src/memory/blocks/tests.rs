@@ -45,6 +45,19 @@ pub(super) fn offset(blocks: &mut Blocks<Array>, ptr: NonNull<u8>) -> usize {
 }
 
 #[test_case]
+fn list_copies_the_blocks_and_counts_them_all() {
+    let mut b = blocks(512);
+    let a = b.alloc(20).unwrap().as_ptr() as u32;
+    let start = b.region.bytes().as_ptr() as u32;
+    let mut out = [Block::default(); 2];
+    assert_eq!(b.list(&mut out[..1]), 2); // only the first fits
+    b.list(&mut out);
+    let got = out.map(|b| (b.addr, b.size, b.used));
+    assert_eq!(got, [(a, 32, true), (start + 64, 512 - 64, false)]);
+    assert_eq!(a, start + HEADER as u32);
+}
+
+#[test_case]
 fn first_fit_takes_the_first_free_block_that_is_big_enough() {
     let mut b = blocks(512);
     let a = b.alloc(16).unwrap();

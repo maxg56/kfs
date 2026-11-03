@@ -15,6 +15,7 @@ mod merge;
 
 use core::ptr::NonNull;
 
+pub use header::Block;
 use header::Header;
 
 /// Alignment of every payload; also the size of a header, so a payload follows it directly.

@@ -22,3 +22,27 @@ pub unsafe fn kernel_bytes(start: u32, len: u32) -> Option<&'static mut [u8]> {
     // (`check`), and any bits are valid bytes; the caller owns the range, by its contract.
     Some(unsafe { core::slice::from_raw_parts_mut(start as *mut u8, len as usize) })
 }
+
+/// Fills `buf` with the bytes at `start`, or returns `false` and reads nothing if the range
+/// wraps past 4 GiB or any Page it touches is not mapped, so it never faults.
+pub fn read_mapped(start: u32, buf: &mut [u8]) -> bool {
+    let Some(end) = u32::try_from(buf.len())
+        .ok()
+        .and_then(|n| start.checked_add(n))
+    else {
+        return false;
+    };
+    if !(start & !0xFFF..end)
+        .step_by(4096)
+        .all(|page| lookup(page).is_some())
+    {
+        return false;
+    }
+    for (addr, byte) in (start..end).zip(buf) {
+        // SAFETY: the Page holding `addr` is mapped (checked above; no interrupts
+        // yet (KFS-4): nothing can unmap it between the check and the read) and any bits are
+        // a valid u8. Volatile, as the memory may be a device's or change under us.
+        *byte = unsafe { (addr as *const u8).read_volatile() };
+    }
+    true
+}

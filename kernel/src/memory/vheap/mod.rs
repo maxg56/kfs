@@ -3,7 +3,7 @@
 use core::ops::Range;
 use core::ptr::NonNull;
 
-use super::blocks::Blocks;
+use super::blocks::{Block, Blocks};
 use super::heap::HEAP_LIMIT;
 use super::region::{self, Heap, HeapError, report_free};
 use super::{Page, VirtAddr, WRITABLE, alloc_page};
@@ -62,6 +62,11 @@ pub fn vfree(ptr: NonNull<u8>) {
 /// The usable size of the block of [`vmalloc`] `ptr` points to, or `None` if it isn't one.
 pub fn vsize(ptr: NonNull<u8>) -> Option<usize> {
     HEAP.lock().size(ptr)
+}
+
+/// Copies the first blocks of the virtual heap into `out`, returns how many there are in all.
+pub fn vblocks(out: &mut [Block]) -> usize {
+    HEAP.lock().list(out)
 }
 
 #[cfg(test)]

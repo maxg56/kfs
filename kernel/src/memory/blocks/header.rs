@@ -4,6 +4,14 @@ use core::ptr::NonNull;
 
 use super::{ALIGN, Blocks, HEADER, MAGIC, Region};
 
+/// A block as [`Blocks::list`] copies it out: where its payload starts, its size, its state.
+#[derive(Clone, Copy, Default)]
+pub struct Block {
+    pub addr: u32,
+    pub size: u32,
+    pub used: bool,
+}
+
 #[derive(Clone, Copy)]
 pub struct Header {
     pub size: usize,
@@ -30,6 +38,28 @@ impl<R: Region> Blocks<R> {
             size,
             used: state == 1,
         })
+    }
+
+    /// Copies the first blocks, in address order, into `out` and returns how many there are
+    /// in all, so a caller can print them without holding the heap. A corrupted header is a
+    /// Kernel panic.
+    pub fn list(&mut self, out: &mut [Block]) -> usize {
+        let base = self.region.bytes().as_ptr() as usize + HEADER;
+        let len = self.region.bytes().len();
+        let (mut off, mut count) = (0, 0);
+        while off < len {
+            let Header { size, used } = self.read(off);
+            if let Some(slot) = out.get_mut(count) {
+                *slot = Block {
+                    addr: (base + off) as u32,
+                    size: size as u32,
+                    used,
+                };
+            }
+            count += 1;
+            off += HEADER + size;
+        }
+        count
     }
 
     /// Like [`peek`](Self::peek), but a bad header is a Kernel panic: a walk met it.

@@ -94,7 +94,7 @@ def steps(m):
                   '"kfs> deux" again, the pending line kept')
     m.keys("f3"); m.type("help"); m.keys("ret")
     yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, echo, '
-                   'color, reboot, halt, stack, gdt, panic), then "kfs> "')
+                   'color, reboot, halt, stack, gdt, panic, mem, page, heap, dump), then "kfs> "')
     m.type("clear"); m.keys("ret")
     yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
     m.type("stack"); m.keys("ret")
@@ -109,6 +109,25 @@ def steps(m):
     m.type("gdt 4"); m.keys("ret")
     yield "gdt-4", ('"kfs> gdt 4", "GDTR base=0x00000800 limit=0x0037", then only '
                     '"4 0x23 base=0x00000000 limit=0xfffff G=4K DPL=3 code r-x"; then "kfs> "')
+    m.type("mem"); m.keys("ret")
+    yield "mem", ('"kfs> mem", one line per Multiboot region "0x00000000-0x0009fc00 type 1 usable" (start, end, type), '
+                  'the ones of type 2 "reserved"; then "Frames: N total, N used, N free"; then "kfs> "')
+    m.type("page 0xb8000"); m.keys("ret")
+    m.type("page 0x200000"); m.keys("ret")
+    yield "page", ('"0x000b8000 (identity): phys 0x000b8000 PW-AD" (flags P W U A D, "-" for a clear one), then '
+                   '"0x00200000 (guard): not mapped"; then "kfs> "')
+    m.type("heap"); m.keys("ret")
+    yield "heap", ('"kfs> heap", nothing is allocated yet, so no block: only "heap end 0xc0..."; (a block shows as "0xc0... size used|free", '
+                   'and "... N more blocks" if too many); then "kfs> "')
+    m.type("heap v"); m.keys("ret")
+    yield "heap-v", '"kfs> heap v": the same for the virtual heap, "heap end 0xd0000000"; then "kfs> "'
+    m.type("dump 0xb8000 40"); m.keys("ret")
+    m.type("dump 0x200000"); m.keys("ret")
+    yield "dump", ('"0x000b8000:" then 16 hex bytes and 16 ASCII characters (the Terminal\'s cells: character, '
+                   'colour), 3 lines, the last with 8 bytes and padding; then "dump: 0x00200000+128 is not mapped"; '
+                   'then "kfs> "; no page fault')
+    m.type("dump"); m.keys("ret")
+    yield "dump-usage", '"kfs> dump", "usage: dump <addr> [len]"; then "kfs> "'
     m.type("echo a  b"); m.keys("ret")
     yield "echo", '"kfs> echo a  b" (two spaces), then "a b" (one space); then "kfs> "'
     m.type("color yellow blue"); m.keys("ret"); m.type("echo hi"); m.keys("ret")
@@ -120,10 +139,10 @@ def steps(m):
     yield "up", 'after the help and gdt output, "kfs> help" on the last line: two Up recalled the older command'
     m.keys("down", "down")
     yield "down", '"kfs> dr" on the last line, the cursor after it: the line being typed is back'
-    m.keys("backspace", "backspace"); m.type("he"); m.keys("tab")
+    m.keys("backspace", "backspace"); m.type("hel"); m.keys("tab")
     yield "tab", '"kfs> help " on the last line, the cursor after the space'
     m.keys(*["backspace"] * 5); m.type("h"); m.keys("tab")
-    yield "tab-list", '"kfs> h", then "help  halt" on the next row, then "kfs> h" again, the cursor after the "h"'
+    yield "tab-list", '"kfs> h", then "help  halt  heap" on the next row, then "kfs> h" again, the cursor after the "h"'
     m.keys("backspace"); m.type("reboot"); m.keys("ret")
     time.sleep(3)  # the machine restarts: BIOS, GRUB, then the Kernel
     yield "reboot", "same as boot: the Kernel booted again"

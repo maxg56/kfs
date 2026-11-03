@@ -5,7 +5,7 @@ mod brk;
 use core::ptr::NonNull;
 
 use super::VirtAddr;
-use super::blocks::Blocks;
+use super::blocks::{Block, Blocks};
 use super::region::{Heap, HeapError, report_free};
 use crate::sync::SpinLock;
 pub use brk::HEAP_LIMIT;
@@ -42,6 +42,11 @@ pub fn kfree(ptr: NonNull<u8>) {
 /// The usable size of the block of [`kmalloc`] `ptr` points to, or `None` if it isn't one.
 pub fn ksize(ptr: NonNull<u8>) -> Option<usize> {
     HEAP.lock().size(ptr)
+}
+
+/// Copies the first blocks of the Kernel heap into `out`, returns how many there are in all.
+pub fn kblocks(out: &mut [Block]) -> usize {
+    HEAP.lock().list(out)
 }
 
 #[cfg(test)]

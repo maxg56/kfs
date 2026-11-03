@@ -14,7 +14,7 @@ fn the_command_table_has_every_command_once() {
 
 #[test_case]
 fn help_lists_every_command_with_its_help() {
-    let mut out = Buffer::<512>::default();
+    let mut out = Buffer::<1024>::default();
     run("help", &mut out);
     let mut lines = out.as_str().lines();
     for command in COMMANDS {

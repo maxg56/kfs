@@ -1,4 +1,5 @@
 mod debug;
+mod memory;
 mod system;
 
 use core::fmt;
@@ -69,6 +70,30 @@ static COMMANDS: &[Command] = &[
         usage: "[warn]",
         help: "raise a Kernel panic, or with warn a Kernel error",
         run: debug::panic,
+    },
+    Command {
+        name: "mem",
+        usage: "",
+        help: "show the Memory map and the Frame counts",
+        run: memory::mem,
+    },
+    Command {
+        name: "page",
+        usage: "<addr>",
+        help: "show what a virtual address maps to: physical address, flags, space",
+        run: memory::page,
+    },
+    Command {
+        name: "heap",
+        usage: "[k|v]",
+        help: "list the blocks of the Kernel heap (k) or the virtual heap (v)",
+        run: memory::heap,
+    },
+    Command {
+        name: "dump",
+        usage: "<addr> [len]",
+        help: "hex dump len bytes (default 128, at most 256) of mapped memory",
+        run: memory::dump,
     },
 ];
 

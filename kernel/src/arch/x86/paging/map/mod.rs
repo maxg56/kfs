@@ -11,10 +11,9 @@ use crate::arch::x86::cpu::load_cr3;
 use crate::arch::x86::{cr3, kernel_image};
 use crate::sync::SpinLock;
 
-pub use bytes::kernel_bytes;
+pub use bytes::{kernel_bytes, read_mapped};
 
 /// The first MiB, mapped onto itself for good (GDT, VGA buffer); supervisor.
-#[cfg_attr(not(test), allow(dead_code))] // no caller outside the tests yet
 pub const IDENTITY: Range<u32> = 0..IDENTITY_END;
 /// Never mapped, so a stray pointer just above the first MiB faults.
 pub const GUARD: Range<u32> = IDENTITY_END..0x40_0000;
@@ -23,7 +22,6 @@ pub const USER_SPACE: Range<u32> = GUARD.end..KERNEL_VMA;
 /// Kernel space: supervisor Pages, the Kernel image first.
 pub const KERNEL_SPACE: Range<u32> = KERNEL_VMA..TABLES;
 /// Where the recursive entry shows the paging structures (ADR 0007); never mapped by hand.
-#[cfg_attr(not(test), allow(dead_code))] // no caller outside the tests yet
 pub const RECURSIVE_SPACE: Range<u32> = TABLES..u32::MAX;
 
 /// Why a mapping request was refused; none of these is fatal.

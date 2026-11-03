@@ -8,10 +8,11 @@ mod pages;
 mod region;
 mod vheap;
 
+pub use blocks::Block;
 use frames::{FrameAllocator, WORDS};
 pub use frames::{FrameError, Stats};
 #[allow(unused_imports)] // no caller outside the tests yet
-pub use heap::{kbrk, kfree, kmalloc, ksize};
+pub use heap::{kblocks, kbrk, kfree, kmalloc, ksize};
 #[allow(unused_imports)] // no caller outside the tests yet
 pub use pages::{
     MapError, Page, USER, VirtAddr, WRITABLE, alloc_page, free_page, map, translate, unmap,
@@ -19,7 +20,7 @@ pub use pages::{
 #[allow(unused_imports)] // no caller outside the tests yet
 pub use region::HeapError;
 #[allow(unused_imports)] // no caller outside the tests yet
-pub use vheap::{VHEAP, vbrk, vfree, vmalloc, vsize};
+pub use vheap::{VHEAP, vblocks, vbrk, vfree, vmalloc, vsize};
 
 use crate::arch::x86;
 use crate::multiboot::MemoryMap;
