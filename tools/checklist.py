@@ -135,7 +135,7 @@ def steps(m):
     yield "panic-warn", ('under the banner, "kfs> panic warn", then "kernel error: requested from the Shell" in '
                          'yellow, then "kfs> " in light grey')
     m.type("panic"); m.keys("ret"); m.type("x")
-    yield "panic", ('"kfs> panic", then "kernel panic: requested from the Shell at src/shell/commands/debug.rs:..." '
+    yield "panic", ('"kfs> panic", then "kernel panic: requested from the Shell at src/shell/commands/debug/mod.rs:..." '
                     'in red; three light grey rows "EAX=... EBX=... ECX=... EDX=... ESI=... EDI=...", '
                     '"ESP=... EBP=... EIP=-------- EFLAGS=...", "CR0=... CR2=... CR3=..." (8 hex digits each, '
                     'CR0 odd: protected mode); then "#0 ret=0x... ebp=0x... name+0x..." lines, EBPs increasing, the first ones "__rustc::rust_begin_unwind", "core::panicking::panic_fmt", "kernel::shell::commands::debug::panic"; nothing after: the '
