@@ -1,7 +1,7 @@
 use core::fmt::{Arguments, Write as _};
 
 use super::super::run;
-use crate::memory::{kfree, kmalloc, stats, vfree, vmalloc};
+use crate::memory::{Contiguous, Heap, kfree, kmalloc, stats, vfree, vmalloc};
 use crate::testing::Buffer;
 
 /// A known zone in the Kernel image.
@@ -85,6 +85,15 @@ fn heap_lists_the_blocks_then_the_end_of_each_heap() {
     }
     let (default, kernel) = (output(format_args!("heap")), output(format_args!("heap k")));
     assert_eq!(default.as_str(), kernel.as_str());
+}
+
+static FRESH: Heap<Contiguous> = Heap::new();
+
+#[test_case]
+fn heap_says_when_a_heap_never_grew() {
+    let mut out = Buffer::<64>::default();
+    super::list(&FRESH, &mut out);
+    assert_eq!(out.as_str(), "heap never grew\n");
 }
 
 #[test_case]

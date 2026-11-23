@@ -117,10 +117,10 @@ def steps(m):
     yield "page", ('"0x000b8000 (identity): phys 0x000b8000 PW-AD" (flags P W U A D, "-" for a clear one), then '
                    '"0x00200000 (guard): not mapped"; then "kfs> "')
     m.type("heap"); m.keys("ret")
-    yield "heap", ('"kfs> heap", nothing is allocated yet, so no block: only "heap end 0xc0..."; (a block shows as "0xc0... size used|free", '
+    yield "heap", ('"kfs> heap", nothing is allocated yet, so no block: only "heap never grew"; (a block shows as "0xc0... size used|free", then "heap end 0xc0...", '
                    'and "... N more blocks" if too many); then "kfs> "')
     m.type("heap v"); m.keys("ret")
-    yield "heap-v", '"kfs> heap v": the same for the virtual heap, "heap end 0xd0000000"; then "kfs> "'
+    yield "heap-v", '"kfs> heap v": the same for the virtual heap, "heap never grew"; then "kfs> "'
     m.type("dump 0xb8000 40"); m.keys("ret")
     m.type("dump 0x200000"); m.keys("ret")
     yield "dump", ('"0x000b8000:" then 16 hex bytes and 16 ASCII characters (the Terminal\'s cells: character, '

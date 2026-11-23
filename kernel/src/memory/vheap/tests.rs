@@ -1,5 +1,5 @@
 use super::*;
-use crate::memory::{FRAME_SIZE, Frame, alloc_frame, free_frame, stats, translate};
+use crate::memory::{FRAME_SIZE, Frame, alloc_frame, free_frame, translate};
 use crate::testing::ShouldPanic;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
@@ -13,33 +13,6 @@ const PAGE: isize = FRAME_SIZE as isize;
 fn warm_up() {
     vbrk(PAGE).unwrap();
     vbrk(-PAGE).unwrap();
-}
-
-#[test_case]
-fn vbrk_maps_any_frame_and_shrinking_gives_it_back() {
-    warm_up();
-    let before = stats();
-    let old = vbrk(2 * PAGE).unwrap();
-    assert_eq!(stats().used, before.used + 2);
-    assert_ne!(translate(old).unwrap().1 & WRITABLE, 0);
-    let end = VirtAddr(old.0 + 2 * FRAME_SIZE);
-    assert_eq!(vbrk(0), Ok(end));
-    assert_eq!(vbrk(-2 * PAGE), Ok(end));
-    assert_eq!(stats(), before);
-    assert_eq!(translate(old), None);
-}
-
-#[test_case]
-fn vbrk_refuses_an_unaligned_increment_and_the_bounds() {
-    let before = stats();
-    assert_eq!(vbrk(100), Err(HeapError::Unaligned));
-    assert_eq!(vbrk(-PAGE), Err(HeapError::Limit)); // below the start
-    let past = (VHEAP.end - VHEAP.start) as isize + PAGE;
-    assert_eq!(vbrk(past), Err(HeapError::Limit));
-    assert_eq!(stats(), before);
-    let ptr = vmalloc(16).unwrap();
-    assert_eq!(vbrk(-PAGE), Err(HeapError::InUse)); // the block lives in that Page
-    vfree(ptr);
 }
 
 #[test_case]
@@ -94,26 +67,6 @@ fn vmalloc_vsize_and_vfree_split_and_merge_on_the_real_heap() {
 }
 
 #[test_case]
-fn vfree_of_the_last_block_gives_the_pages_back() {
-    warm_up();
-    let before = stats();
-    let ptr = vmalloc(3 * FRAME_SIZE as usize).unwrap();
-    assert!(stats().used >= before.used + 3);
-    let other = vmalloc(16).unwrap();
-    vfree(ptr); // not the last block: its pages stay
-    assert!(stats().used >= before.used + 3);
-    vfree(other);
-    assert_eq!(stats(), before);
-}
-
-#[test_case]
-fn vmalloc_gives_none_when_the_heap_cannot_grow() {
-    assert!(vmalloc(usize::MAX).is_none());
-    assert!(vmalloc(VHEAP.end as usize).is_none());
-    assert!(vmalloc(16).map(vfree).is_some());
-}
-
-#[test_case]
 fn vfree_of_a_bad_pointer_or_twice_is_a_kernel_error_and_the_heap_lives_on() {
     let ptr = vmalloc(32).unwrap();
     let keep = vmalloc(32).unwrap(); // so the heap isn't emptied by the frees
@@ -146,7 +99,7 @@ fn mend() {
     // nothing uses its guard.
     unsafe {
         (header as *mut u8).write_volatile(MAGIC_LOW);
-        HEAP.force_unlock();
+        VIRTUAL_HEAP.blocks.force_unlock();
     }
     vfree(NonNull::new((header + 16) as *mut u8).unwrap());
 }
@@ -157,19 +110,3 @@ static A_CORRUPTED_VHEAP_HEADER_IS_A_KERNEL_PANIC: ShouldPanic = ShouldPanic {
     test: use_a_corrupted_header,
     check: mend,
 };
-
-#[test_case]
-fn vmalloc_and_vfree_leave_alone_the_pages_a_vbrk_caller_holds() {
-    warm_up();
-    let ptr = vmalloc(16).unwrap();
-    let mine = vbrk(PAGE).unwrap();
-    assert_eq!(vmalloc(FRAME_SIZE as usize), None); // growing would take the caller's Page
-    vfree(ptr); // the free tail can't go back: it isn't at the end
-    assert!(translate(mine).is_some());
-    let again = vmalloc(16).unwrap();
-    assert!((again.as_ptr() as u32) < mine.0);
-    vfree(again);
-    assert_eq!(vbrk(-PAGE), Ok(VirtAddr(mine.0 + FRAME_SIZE)));
-    vfree(vmalloc(16).unwrap()); // the end is the heap's again: the trim empties it
-    assert_eq!(vbrk(0), Ok(VirtAddr(VHEAP.start)));
-}

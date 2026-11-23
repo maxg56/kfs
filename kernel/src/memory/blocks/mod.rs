@@ -64,6 +64,11 @@ impl<R: Region> Blocks<R> {
         &self.region
     }
 
+    /// The region, to change what lies past the blocks; its bytes must stay as they are.
+    pub fn region_mut(&mut self) -> &mut R {
+        &mut self.region
+    }
+
     /// A block of at least `size` bytes (16 if `size` is smaller), or `None` when no block
     /// fits and the region can't grow enough. A corrupted header met on the way is a
     /// Kernel panic.

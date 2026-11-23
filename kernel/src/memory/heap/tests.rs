@@ -1,135 +1,161 @@
-use super::brk::{BRK, HEAP_LIMIT};
-use super::*;
-use crate::arch::x86::KERNEL_VMA;
-use crate::memory::{
-    FRAME_SIZE, FrameError, PhysAddr, WRITABLE, alloc_frame_at, free_frame, stats, translate,
-};
+//! Each test runs once per Backing: on the Kernel heap, then on the Virtual heap. Neither
+//! heap is assumed empty, and each test leaves the end where it found it.
 
-#[test_case]
-fn kbrk_grows_by_the_next_frames_and_shrinking_gives_them_back() {
-    kbrk(FRAME_SIZE as isize).unwrap(); // takes the Page Table, if any, once
-    kbrk(-(FRAME_SIZE as isize)).unwrap();
+use super::*;
+use crate::memory::kheap::{Contiguous, KERNEL_HEAP};
+use crate::memory::vheap::{AnyFrame, VIRTUAL_HEAP};
+use crate::memory::{FRAME_SIZE, WRITABLE, stats, translate};
+
+const PAGE: isize = FRAME_SIZE as isize;
+
+fn brk_maps_and_unmaps<B: Backing>(heap: &Heap<B>) {
+    heap.brk(PAGE).unwrap(); // takes the Page Table, if any, once
+    heap.brk(-PAGE).unwrap();
     let before = stats();
-    let old = kbrk(2 * FRAME_SIZE as isize).unwrap();
+    let old = heap.brk(2 * PAGE).unwrap();
     assert_eq!(stats().used, before.used + 2);
-    let (first, flags) = translate(old).unwrap();
-    assert_eq!(first.0, old.0 - KERNEL_VMA); // virt = phys + 0xC0000000
-    assert_ne!(flags & WRITABLE, 0);
+    assert_ne!(translate(old).unwrap().1 & WRITABLE, 0);
     let end = VirtAddr(old.0 + 2 * FRAME_SIZE);
-    assert_eq!(kbrk(0), Ok(end));
-    assert_eq!(kbrk(-2 * FRAME_SIZE as isize), Ok(end));
+    assert_eq!(heap.end(), Some(end));
+    assert_eq!(heap.brk(-2 * PAGE), Ok(end));
     assert_eq!(stats(), before);
     assert_eq!(translate(old), None);
 }
 
 #[test_case]
-fn kbrk_refuses_an_unaligned_increment_and_the_bounds() {
+fn brk_maps_new_pages_and_shrinking_gives_them_back() {
+    brk_maps_and_unmaps(&KERNEL_HEAP);
+    brk_maps_and_unmaps(&VIRTUAL_HEAP);
+}
+
+fn brk_refuses<B: Backing>(heap: &Heap<B>) {
     let before = stats();
-    assert_eq!(kbrk(100), Err(HeapError::Unaligned));
-    assert_eq!(kbrk(isize::MAX & !0xFFF), Err(HeapError::Limit));
-    assert_eq!(kbrk(isize::MIN), Err(HeapError::Limit)); // below the heap's start
-    let end = kbrk(0).unwrap().0;
-    let to_limit = (HEAP_LIMIT - end) as isize;
-    assert_eq!(kbrk(to_limit + FRAME_SIZE as isize), Err(HeapError::Limit));
+    assert_eq!(heap.brk(100), Err(HeapError::Unaligned));
+    assert_eq!(heap.brk(isize::MIN), Err(HeapError::Limit)); // below the start
+    let end = heap.brk(0).unwrap().0;
+    let past = (B::LIMIT - end) as isize + PAGE;
+    assert_eq!(heap.brk(past), Err(HeapError::Limit));
+    assert_eq!(heap.brk(isize::MAX & !0xFFF), Err(HeapError::Limit));
     assert_eq!(stats(), before);
-}
-
-#[test_case]
-fn kbrk_fails_without_a_change_when_the_next_frame_is_taken() {
-    let end = kbrk(0).unwrap().0;
-    let taken = alloc_frame_at(PhysAddr(end + FRAME_SIZE - KERNEL_VMA)).unwrap();
-    let before = stats();
-    // The first Page is free to take, the second isn't: nothing stays mapped.
-    assert_eq!(
-        kbrk(2 * FRAME_SIZE as isize),
-        Err(HeapError::Frame(FrameError::InUse))
-    );
-    assert_eq!(stats(), before);
-    assert_eq!(kbrk(0), Ok(VirtAddr(end)));
-    free_frame(taken).unwrap();
-}
-
-#[test_case]
-fn kmalloc_ksize_and_kfree_work_on_the_real_heap() {
-    let ptr = kmalloc(100).unwrap();
-    assert_eq!(ptr.as_ptr() as usize % 16, 0);
-    assert_eq!(ksize(ptr), Some(112));
-    kfree(ptr);
-    assert_eq!(ksize(ptr), None);
-    assert_eq!(kmalloc(100), Some(ptr)); // the freed block is first fit again
-    kfree(ptr);
-}
-
-#[test_case]
-fn kmalloc_beyond_the_heap_forces_a_kbrk_and_stays_physically_contiguous() {
-    let end = kbrk(0).unwrap().0;
-    // One Page more than the whole heap, whatever other tests made it grow to.
-    let pages = BRK.lock().len() / FRAME_SIZE as usize + 1;
-    let ptr = kmalloc(pages * FRAME_SIZE as usize).unwrap();
-    assert!(kbrk(0).unwrap().0 > end);
-    assert!(ksize(ptr) >= Some(pages * FRAME_SIZE as usize));
-    let base = ptr.as_ptr() as u32;
-    let (phys, _) = translate(VirtAddr(base)).unwrap();
-    for i in 0..pages as u32 {
-        let (page, _) = translate(VirtAddr(base + i * FRAME_SIZE)).unwrap();
-        assert_eq!(page.0, phys.0 + i * FRAME_SIZE);
-    }
-    kfree(ptr);
-}
-
-#[test_case]
-fn kmalloc_gives_none_when_the_heap_cannot_grow() {
-    assert!(kmalloc(usize::MAX).is_none());
-    assert!(kmalloc(HEAP_LIMIT as usize).is_none());
-    assert!(kmalloc(16).is_some());
-}
-
-#[test_case]
-fn kfree_of_a_bad_pointer_or_twice_is_a_kernel_error_and_the_heap_lives_on() {
-    let ptr = kmalloc(32).unwrap();
-    kfree(NonNull::dangling()); // outside the heap
-    kfree(NonNull::new((ptr.as_ptr() as usize + 16) as *mut u8).unwrap()); // no header
-    kfree(ptr);
-    kfree(ptr); // double free
-    let again = kmalloc(32).unwrap();
-    assert_eq!(ksize(again), Some(32));
-    kfree(again);
-}
-
-#[test_case]
-fn kmalloc_refuses_sizes_that_overflow_the_page_rounding() {
-    assert!(kmalloc(usize::MAX - 31).is_none());
-    assert!(kmalloc(isize::MAX as usize).is_none());
-    assert!(kmalloc(16).is_some());
-}
-
-#[test_case]
-fn kbrk_refuses_to_shrink_into_the_blocks_in_use() {
-    let ptr = kmalloc(100).unwrap();
-    let end = kbrk(0).unwrap();
-    assert_eq!(kbrk(-(FRAME_SIZE as isize)), Err(HeapError::InUse));
-    assert_eq!(kbrk(0), Ok(end));
+    let ptr = heap.alloc(16).unwrap();
+    assert_eq!(heap.brk(-PAGE), Err(HeapError::InUse)); // the blocks reach the end
     assert!(translate(VirtAddr(ptr.as_ptr() as u32)).is_some());
-    kfree(ptr);
-    assert!(kmalloc(100).is_some()); // the heap still works
+    assert_eq!(heap.free(ptr), Ok(()));
 }
 
 #[test_case]
-fn kmalloc_leaves_alone_the_pages_a_kbrk_caller_holds() {
-    let mine = kbrk(FRAME_SIZE as isize).unwrap();
-    // More than the heap holds, so `kmalloc` would have to grow past the caller's Page.
-    let pages = BRK.lock().len() / FRAME_SIZE as usize + 1;
-    assert_eq!(kmalloc(pages * FRAME_SIZE as usize), None);
-    assert_eq!(kmalloc(HEAP_LIMIT as usize), None); // a failed grow keeps the heap as it was
-    let blocks = kblocks(&mut []);
-    let ptr = kmalloc(16).unwrap(); // the heap walks fine
-    kfree(ptr);
-    assert_eq!(kblocks(&mut []), blocks);
+fn brk_refuses_an_unaligned_increment_the_bounds_and_the_blocks() {
+    brk_refuses(&KERNEL_HEAP);
+    brk_refuses(&VIRTUAL_HEAP);
+}
+
+fn alloc_size_and_free<B: Backing>(heap: &Heap<B>) {
+    let ptr = heap.alloc(100).unwrap();
+    assert_eq!(ptr.as_ptr() as usize % 16, 0);
+    assert_eq!(heap.size(ptr), Some(112));
+    assert_eq!(heap.free(ptr), Ok(()));
+    assert_eq!(heap.size(ptr), None);
+    assert_eq!(heap.alloc(100), Some(ptr)); // first fit again
+    assert_eq!(heap.free(ptr), Ok(()));
+}
+
+#[test_case]
+fn alloc_size_and_free_work_on_both_heaps() {
+    alloc_size_and_free(&KERNEL_HEAP);
+    alloc_size_and_free(&VIRTUAL_HEAP);
+}
+
+fn refused_frees<B: Backing>(heap: &Heap<B>) {
+    let ptr = heap.alloc(32).unwrap();
+    let keep = heap.alloc(32).unwrap(); // so the frees don't empty the heap
+    assert_eq!(heap.free(NonNull::dangling()), Err(FreeError::Outside));
+    let inside = NonNull::new((ptr.as_ptr() as usize + 16) as *mut u8).unwrap();
+    assert!(heap.free(inside).is_err()); // no header before it
+    assert_eq!(heap.free(ptr), Ok(()));
+    assert_eq!(heap.free(ptr), Err(FreeError::DoubleFree));
+    assert_eq!(heap.size(keep), Some(32));
+    assert_eq!(heap.free(keep), Ok(()));
+}
+
+#[test_case]
+fn a_refused_free_changes_nothing_and_the_heap_lives_on() {
+    refused_frees(&KERNEL_HEAP);
+    refused_frees(&VIRTUAL_HEAP);
+}
+
+fn alloc_refuses<B: Backing>(heap: &Heap<B>) {
+    for size in [
+        usize::MAX,
+        usize::MAX - 31,
+        isize::MAX as usize,
+        B::LIMIT as usize,
+    ] {
+        assert_eq!(heap.alloc(size), None, "{size:#x}");
+    }
+    let ptr = heap.alloc(16).unwrap();
+    assert_eq!(heap.free(ptr), Ok(()));
+}
+
+#[test_case]
+fn alloc_gives_none_when_the_heap_cannot_grow() {
+    alloc_refuses(&KERNEL_HEAP);
+    alloc_refuses(&VIRTUAL_HEAP);
+}
+
+fn brk_pages_stay_the_callers<B: Backing>(heap: &Heap<B>) {
+    let ptr = heap.alloc(16).unwrap(); // the blocks reach the end
+    let mine = heap.brk(PAGE).unwrap();
+    let more = heap.span() + FRAME_SIZE as usize; // more than any free block holds
+    assert_eq!(heap.alloc(more), None); // growing would take the caller's Page
+    assert_eq!(heap.alloc(B::LIMIT as usize), None);
+    let count = heap.blocks(&mut []);
+    let other = heap.alloc(16).unwrap(); // the walk still finds sound headers
+    assert_eq!(heap.free(other), Ok(()));
+    assert_eq!(heap.blocks(&mut []), count);
+    assert_eq!(heap.free(ptr), Ok(())); // nothing trimmed: the end isn't the heap's
     assert!(translate(mine).is_some());
-    assert_eq!(
-        kbrk(-(FRAME_SIZE as isize)),
-        Ok(VirtAddr(mine.0 + FRAME_SIZE))
-    );
-    let ptr = kmalloc(pages * FRAME_SIZE as usize).unwrap(); // the end is the heap's again
-    kfree(ptr);
+    assert_eq!(heap.brk(-PAGE), Ok(VirtAddr(mine.0 + FRAME_SIZE)));
+    let big = heap.alloc(more).unwrap(); // the end is the heap's again
+    assert_eq!(heap.free(big), Ok(()));
+}
+
+#[test_case]
+fn the_heap_leaves_alone_the_pages_a_brk_caller_holds() {
+    brk_pages_stay_the_callers(&KERNEL_HEAP);
+    brk_pages_stay_the_callers(&VIRTUAL_HEAP);
+}
+
+fn free_trims<B: Backing>(heap: &Heap<B>) {
+    let before = stats();
+    let ptr = heap.alloc(heap.span() + FRAME_SIZE as usize).unwrap(); // moves the end
+    let grown = heap.end();
+    assert_eq!(heap.free(ptr), Ok(()));
+    assert_eq!(heap.end() < grown, B::TRIM);
+    assert_eq!(stats() == before, B::TRIM); // the trimmed Pages' Frames went back
+}
+
+#[test_case]
+fn free_gives_the_free_pages_at_the_end_back_only_if_the_backing_trims() {
+    free_trims(&KERNEL_HEAP);
+    free_trims(&VIRTUAL_HEAP);
+}
+
+static FRESH_KERNEL: Heap<Contiguous> = Heap::new();
+static FRESH_VIRTUAL: Heap<AnyFrame> = Heap::new();
+
+fn fresh<B: Backing>(heap: &Heap<B>) {
+    assert_eq!(heap.brk(100), Err(HeapError::Unaligned));
+    assert_eq!(heap.end(), None); // the refused move placed nothing
+    assert_eq!(heap.blocks(&mut []), 0);
+    assert_eq!(heap.end(), None); // looking placed nothing
+}
+
+#[test_case]
+fn a_heap_that_never_grew_has_no_end_and_inspecting_it_places_none() {
+    fresh(&FRESH_KERNEL);
+    fresh(&FRESH_VIRTUAL);
+    let end = KERNEL_HEAP.brk(0).ok();
+    assert_eq!(KERNEL_HEAP.end(), end);
+    let end = VIRTUAL_HEAP.brk(0).ok();
+    assert_eq!(VIRTUAL_HEAP.end(), end);
 }

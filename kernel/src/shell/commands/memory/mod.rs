@@ -6,14 +6,12 @@ use crate::arch::x86::paging::{
     read_mapped,
 };
 use crate::drivers::vga::HEIGHT;
-use crate::memory::{self, Block, HeapError, VirtAddr};
+use crate::memory::{self, Block, Inspect, VirtAddr};
 use crate::shell::parse::parse_number;
 
 /// Blocks listed at most: with the command line, the skipped line, the heap's end and the
 /// next prompt, the output fits the VGA buffer, as `stack`'s does.
 const MAX_BLOCKS: usize = HEIGHT - 4;
-type Blocks = fn(&mut [Block]) -> usize;
-type Brk = fn(isize) -> Result<VirtAddr, HeapError>;
 
 /// Bytes per `dump` line.
 const ROW: usize = 16;
@@ -72,31 +70,39 @@ pub fn page(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
     Ok(())
 }
 
-/// Writes the blocks of the Kernel heap (`k`, the default) or the virtual heap (`v`), then
+/// Writes the blocks of the Kernel heap (`k`, the default) or the Virtual heap (`v`), then
 /// the heap's end; blocks past what the VGA buffer holds are counted, not listed.
 ///
 /// # Errors
 ///
 /// [`Usage`] if `args` is anything but empty, `k` or `v`.
 pub fn heap(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
-    let (blocks, brk): (Blocks, Brk) = match optional_arg(args)? {
-        None | Some("k") => (memory::kblocks, memory::kbrk),
-        Some("v") => (memory::vblocks, memory::vbrk),
+    let heap: &dyn Inspect = match optional_arg(args)? {
+        None | Some("k") => &memory::KERNEL_HEAP,
+        Some("v") => &memory::VIRTUAL_HEAP,
         Some(_) => return Err(Usage),
     };
+    list(heap, out);
+    Ok(())
+}
+
+/// Writes the blocks of `heap`, then its end, or that it never grew.
+fn list(heap: &dyn Inspect, out: &mut dyn fmt::Write) {
     // Copied out of the heap's lock first: printing happens with no lock held.
-    let mut list = [Block::default(); MAX_BLOCKS];
-    let total = blocks(&mut list);
-    let VirtAddr(end) = brk(0).unwrap_or(VirtAddr(0));
-    for b in &list[..total.min(MAX_BLOCKS)] {
+    let mut blocks = [Block::default(); MAX_BLOCKS];
+    let total = heap.blocks(&mut blocks);
+    let end = heap.end();
+    for b in &blocks[..total.min(MAX_BLOCKS)] {
         let state = if b.used { "used" } else { "free" };
         let _ = writeln!(out, "{:#010x} {:>8} {state}", b.addr, b.size);
     }
     if total > MAX_BLOCKS {
         let _ = writeln!(out, "... {} more blocks", total - MAX_BLOCKS);
     }
-    let _ = writeln!(out, "heap end {end:#010x}");
-    Ok(())
+    let _ = match end {
+        Some(VirtAddr(end)) => writeln!(out, "heap end {end:#010x}"),
+        None => writeln!(out, "heap never grew"),
+    };
 }
 
 /// Writes `len` bytes (128 by default, 1-256) at `addr` as 16 per line, in hex then ASCII,
