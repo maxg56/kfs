@@ -157,3 +157,19 @@ static A_CORRUPTED_VHEAP_HEADER_IS_A_KERNEL_PANIC: ShouldPanic = ShouldPanic {
     test: use_a_corrupted_header,
     check: mend,
 };
+
+#[test_case]
+fn vmalloc_and_vfree_leave_alone_the_pages_a_vbrk_caller_holds() {
+    warm_up();
+    let ptr = vmalloc(16).unwrap();
+    let mine = vbrk(PAGE).unwrap();
+    assert_eq!(vmalloc(FRAME_SIZE as usize), None); // growing would take the caller's Page
+    vfree(ptr); // the free tail can't go back: it isn't at the end
+    assert!(translate(mine).is_some());
+    let again = vmalloc(16).unwrap();
+    assert!((again.as_ptr() as u32) < mine.0);
+    vfree(again);
+    assert_eq!(vbrk(-PAGE), Ok(VirtAddr(mine.0 + FRAME_SIZE)));
+    vfree(vmalloc(16).unwrap()); // the end is the heap's again: the trim empties it
+    assert_eq!(vbrk(0), Ok(VirtAddr(VHEAP.start)));
+}

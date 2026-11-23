@@ -95,8 +95,13 @@ impl Heap {
     }
 
     /// Moves the end by `increment` bytes and rebuilds the slice over the whole heap.
+    /// Refuses while a `brk` caller holds Pages past the slice: the end isn't the heap's,
+    /// and moving it would hand out, or unmap, the caller's Pages.
     fn resize(&mut self, increment: isize) -> bool {
         let mut brk = self.brk.lock();
+        if brk.len() != self.bytes.len() {
+            return false;
+        }
         let used = self.bytes.len().saturating_add_signed(increment);
         // Dropped first, so the old and the new slice never live together, nor a slice over
         // Pages being unmapped.

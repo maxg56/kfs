@@ -28,6 +28,8 @@ fn move_brk(brk: &mut Range<u32>, increment: isize, used: usize) -> Result<VirtA
 /// the old end. Growing maps any free Frame at each new Page; shrinking unmaps and frees,
 /// but never the part `vmalloc` has taken from `vbrk`.
 ///
+/// While the caller holds Pages grown this way, `vmalloc` can't grow the heap (ADR 0013).
+///
 /// # Errors
 ///
 /// A [`HeapError`] (unaligned, past [`VHEAP`], in use, or RAM exhausted), with the end

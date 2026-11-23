@@ -18,6 +18,8 @@ static HEAP: SpinLock<Blocks<Heap>> = SpinLock::new(Blocks::new(Heap::new(&BRK, 
 /// stays contiguous in physical memory; shrinking gives them back, but never the part
 /// `kmalloc` has taken from `kbrk`.
 ///
+/// While the caller holds Pages grown this way, `kmalloc` can't grow the heap (ADR 0013).
+///
 /// # Errors
 ///
 /// A [`HeapError`], with the end unchanged.

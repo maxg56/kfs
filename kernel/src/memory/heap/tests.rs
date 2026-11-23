@@ -113,3 +113,23 @@ fn kbrk_refuses_to_shrink_into_the_blocks_in_use() {
     kfree(ptr);
     assert!(kmalloc(100).is_some()); // the heap still works
 }
+
+#[test_case]
+fn kmalloc_leaves_alone_the_pages_a_kbrk_caller_holds() {
+    let mine = kbrk(FRAME_SIZE as isize).unwrap();
+    // More than the heap holds, so `kmalloc` would have to grow past the caller's Page.
+    let pages = BRK.lock().len() / FRAME_SIZE as usize + 1;
+    assert_eq!(kmalloc(pages * FRAME_SIZE as usize), None);
+    assert_eq!(kmalloc(HEAP_LIMIT as usize), None); // a failed grow keeps the heap as it was
+    let blocks = kblocks(&mut []);
+    let ptr = kmalloc(16).unwrap(); // the heap walks fine
+    kfree(ptr);
+    assert_eq!(kblocks(&mut []), blocks);
+    assert!(translate(mine).is_some());
+    assert_eq!(
+        kbrk(-(FRAME_SIZE as isize)),
+        Ok(VirtAddr(mine.0 + FRAME_SIZE))
+    );
+    let ptr = kmalloc(pages * FRAME_SIZE as usize).unwrap(); // the end is the heap's again
+    kfree(ptr);
+}
