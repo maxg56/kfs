@@ -29,8 +29,20 @@ The 16-bit value loaded into a segment register: a GDT index shifted left by 3, 
 _Avoid_: Segment, selector index
 
 **IDT**:
-The Interrupt Descriptor Table: one gate per vector, telling the CPU which handler to run. In KFS-3 it holds the CPU exceptions only.
+The Interrupt Descriptor Table: one gate per vector, telling the CPU which handler to run. For now it holds the CPU exceptions only.
 _Avoid_: Interrupt table, vector table
+
+**PIC**:
+The two cascaded 8259 Programmable Interrupt Controllers that turn the devices' IRQs into interrupts for the CPU. The Kernel remaps them so IRQs 0-15 land on vectors 32-47, clear of the Exceptions, and masks every IRQ until its driver asks for it.
+_Avoid_: Interrupt controller (alone), 8259
+
+**IRQ**:
+An interrupt a device raises through the PIC, numbered 0-15 (IRQ1 is the keyboard); IRQ n arrives on vector 32 + n. As opposed to an Exception, raised by the CPU itself.
+_Avoid_: Hardware interrupt, interrupt (alone)
+
+**EOI**:
+End Of Interrupt: the command the Kernel writes to the PIC (to the slave first for IRQs 8-15, then to the master) when it is done with an IRQ, so the PIC can raise the next one on that line.
+_Avoid_: Acknowledge, ack
 
 **Exception**:
 An interrupt the CPU raises itself, as a fault, a trap such as `int3`, or an abort (vectors 0-31: page fault, general protection, breakpoint...), as opposed to an IRQ from a device.

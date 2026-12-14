@@ -46,6 +46,8 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     }
     // From here a CPU exception is a Kernel panic, not a silent reboot.
     arch::x86::idt::init();
+    // Move the IRQs off the Exception vectors before any `sti`; they stay masked.
+    arch::x86::pic::init();
     if let Err(reason) = multiboot::read(info).and_then(|map| memory::init(&map)) {
         refuse(reason);
     }

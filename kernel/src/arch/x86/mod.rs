@@ -3,6 +3,7 @@ pub mod gdt;
 pub mod idt;
 mod image;
 pub mod paging;
+pub mod pic;
 pub mod port;
 mod reset;
 mod stack;
