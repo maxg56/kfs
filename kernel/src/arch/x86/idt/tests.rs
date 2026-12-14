@@ -27,12 +27,64 @@ fn the_idtr_points_at_the_table() {
 }
 
 #[test_case]
-fn only_the_exceptions_have_gates_to_their_stubs() {
+fn the_exceptions_and_the_irqs_have_gates_to_their_stubs() {
     let idt = IDT.lock();
     for (gate, &stub) in idt.iter().zip(stubs::addresses()) {
         assert_eq!(*gate, Gate::new(stub, KERNEL_CODE, INTERRUPT_GATE));
     }
-    assert!(idt[EXCEPTIONS..].iter().all(|&gate| gate == Gate::ABSENT));
+    assert!(idt[VECTORS..].iter().all(|&gate| gate == Gate::ABSENT));
+}
+
+#[test_case]
+fn the_irq_gates_read_back_from_the_idtr_as_0x8e_kernel_code_gates() {
+    let base = sidt().base as *const u64;
+    for vector in EXCEPTIONS..VECTORS {
+        // SAFETY: the IDTR points at the 256-gate table, and `vector` is inside it.
+        let raw = unsafe { base.add(vector).read_volatile() };
+        assert_eq!(raw >> 40 & 0xFF, 0x8E, "vector {vector}");
+        assert_eq!(raw >> 16 & 0xFFFF, KERNEL_CODE as u64, "vector {vector}");
+        let stub = (raw & 0xFFFF | raw >> 48 << 16) as u32;
+        assert_eq!(stub, stubs::addresses()[vector], "vector {vector}");
+    }
+}
+
+#[test_case]
+fn an_empty_slot_loads_nothing_and_a_stored_handler_loads_back() {
+    fn handler(_: &mut InterruptFrame) {}
+    let slot = HandlerSlot::new();
+    assert!(slot.load().is_none());
+    slot.store(Some(handler));
+    assert!(
+        slot.load()
+            .is_some_and(|h| core::ptr::fn_addr_eq(h, handler as Handler))
+    );
+    slot.store(None);
+    assert!(slot.load().is_none());
+}
+
+#[test_case]
+fn an_irq_callback_returns_with_the_registers_kept() {
+    fn nothing(_: &mut InterruptFrame) {}
+    crate::interrupts::register(6, nothing);
+    let values = [0x1111_1111, 0x2222_2222, 0x3333_3333];
+    let [mut eax, mut ecx, mut edx] = values;
+    let moved: u32;
+    // SAFETY: `int 0x26` goes to IRQ 6's stub, which restores every register and returns
+    // right after it; the stack is as it was.
+    unsafe {
+        asm!(
+            "mov {moved}, esp",
+            "int 0x26",
+            "sub {moved}, esp",
+            moved = out(reg) moved,
+            inout("eax") eax,
+            inout("ecx") ecx,
+            inout("edx") edx,
+        )
+    };
+    crate::interrupts::unregister(6);
+    assert_eq!([eax, ecx, edx], values);
+    assert_eq!(moved, 0);
 }
 
 #[test_case]

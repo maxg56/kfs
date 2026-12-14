@@ -1,10 +1,6 @@
 //! The two 8259 PICs: remapped off the Exception vectors, every IRQ masked but the cascade.
 //! The port numbers, bits and ICW bytes are plain functions and constants (tested without
 //! hardware); only the few port writes are `unsafe`.
-
-// The IRQ gates (#104) are the callers of all but `init`; drop this once they land.
-#![allow(dead_code)]
-
 mod lines;
 
 use lines::{Line, eoi_ports, spurious_eoi_ports};
@@ -81,6 +77,7 @@ pub fn init() {
 }
 
 /// The mask register of the master (`false`) or the slave (`true`): a set bit is a masked IRQ.
+#[cfg_attr(not(test), allow(dead_code))] // read by the tests
 pub fn mask_register(slave: bool) -> u8 {
     read(if slave { SLAVE_COMMAND } else { MASTER_COMMAND } + 1)
 }

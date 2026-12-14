@@ -1,26 +1,19 @@
 use super::*;
-use crate::arch::x86::port::{inb, outb};
+use crate::arch::x86::pic;
 
-const PIC1_DATA: u16 = 0x21;
-const PIC2_DATA: u16 = 0xA1;
+/// The 16 IRQs of the two PICs.
+const IRQS: u8 = 16;
 
 /// Runs `f` with every IRQ masked at the PICs, then restores their masks and leaves
-/// interrupts off. The PICs aren't remapped in a test build, so an IRQ0 that got through
-/// `sti` would land on vector 8 (#DF).
+/// interrupts off, so an IRQ the PICs hold can't reach a test that ran `sti`.
 pub fn with_irqs_masked(f: impl FnOnce()) {
-    // SAFETY: the PICs' data ports only hold the IRQ masks; they are put back below.
-    let (master, slave) = unsafe { (inb(PIC1_DATA), inb(PIC2_DATA)) };
-    // SAFETY: masking every IRQ stops no code from running, it only holds devices back.
-    unsafe {
-        outb(PIC1_DATA, 0xFF);
-        outb(PIC2_DATA, 0xFF);
-    }
+    let masks = [pic::mask_register(false), pic::mask_register(true)];
+    let was_masked = |irq: u8| masks[usize::from(irq / 8)] & 1 << (irq % 8) != 0;
+    (0..IRQS).for_each(pic::mask);
     f();
     disable_interrupts();
-    // SAFETY: restores the masks read above.
-    unsafe {
-        outb(PIC1_DATA, master);
-        outb(PIC2_DATA, slave);
+    for irq in (0..IRQS).filter(|&irq| !was_masked(irq)) {
+        pic::unmask(irq);
     }
 }
 

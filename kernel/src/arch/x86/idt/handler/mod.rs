@@ -1,9 +1,11 @@
-//! The Rust side of the exception stubs: a Kernel panic per exception, a Kernel error for
-//! `int3`.
+//! The Rust side of the interrupt stubs: an IRQ goes to the `interrupts` callbacks; an
+//! Exception is a Kernel panic, a Kernel error for `int3`.
 
 use core::fmt;
 
+use super::{EXCEPTIONS, VECTORS};
 use crate::arch::x86::{self, Registers};
+use crate::interrupts;
 use crate::kernel_error;
 use crate::panic::{self, Context};
 
@@ -11,7 +13,7 @@ const BREAKPOINT: u32 = 3;
 const PAGE_FAULT: u32 = 14;
 
 /// Each exception's mnemonic and name, by vector.
-const NAMES: [&str; super::EXCEPTIONS] = [
+const NAMES: [&str; EXCEPTIONS] = [
     "#DE divide error",
     "#DB debug",
     "NMI non-maskable interrupt",
@@ -46,22 +48,32 @@ const NAMES: [&str; super::EXCEPTIONS] = [
     "reserved exception 31",
 ];
 
-/// What the exception stubs leave on the stack, lowest address first.
+/// What the interrupt stubs leave on the stack, lowest address first.
 #[repr(C)]
-struct Frame {
-    regs: Registers,
-    vector: u32,
-    /// The CPU's, or 0 for an exception without one.
-    error_code: u32,
+pub struct InterruptFrame {
+    /// The general registers as they were when the interrupt hit.
+    pub regs: Registers,
+    /// The vector: 0-31 an Exception, 32-47 an IRQ.
+    pub vector: u32,
+    /// The CPU's, or 0 for an Exception without one and for every IRQ.
+    pub error_code: u32,
     // Pushed by the CPU; no stack switch from ring 0, so no SS:ESP after them.
-    eip: u32,
-    _cs: u32,
-    eflags: u32,
+    /// Where the interrupted code resumes.
+    pub eip: u32,
+    /// The interrupted code's CS.
+    pub cs: u32,
+    /// The interrupted code's EFLAGS.
+    pub eflags: u32,
 }
 
-/// Called by the common stub with the Frame it saved; returns only for `int3`.
+/// Called by the common stub with the InterruptFrame it saved; returns for an IRQ and `int3` only.
 #[unsafe(no_mangle)]
-extern "C" fn exception_handler(frame: &Frame) {
+extern "C" fn interrupt_handler(frame: &mut InterruptFrame) {
+    let vector = frame.vector as usize;
+    if (EXCEPTIONS..VECTORS).contains(&vector) {
+        interrupts::dispatch((vector - EXCEPTIONS) as u8, frame);
+        return;
+    }
     if frame.vector == BREAKPOINT {
         // EIP is past the one-byte `int3` (0xCC): name the instruction itself.
         kernel_error!("{} at {:#010x}", NAMES[BREAKPOINT as usize], frame.eip - 1);

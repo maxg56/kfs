@@ -16,6 +16,7 @@ mod arch;
 mod banner;
 mod drivers;
 mod input;
+mod interrupts;
 mod memory;
 mod multiboot;
 mod panic;
@@ -46,7 +47,8 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     }
     // From here a CPU exception is a Kernel panic, not a silent reboot.
     arch::x86::idt::init();
-    // Move the IRQs off the Exception vectors before any `sti`; they stay masked.
+    // Move the IRQs off the Exception vectors before any `sti`; they stay masked until a
+    // callback is registered.
     arch::x86::pic::init();
     if let Err(reason) = multiboot::read(info).and_then(|map| memory::init(&map)) {
         refuse(reason);
@@ -60,8 +62,11 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     banner::show();
     let mut shell = Shell::new();
     shell.prompt_once();
-    // Until interrupts exist (KFS-4), the loop is the keyboard's producer too: it polls,
-    // then acts on every queued key. KFS-4 moves `poll` to IRQ1 and waits with `hlt`.
+    // The PIC, the IDT and the terminals are set. Every IRQ is still masked: nobody has
+    // registered a callback yet, the keyboard (IRQ1) least of all.
+    interrupts::enable();
+    // The loop is still the keyboard's producer: it polls, then acts on every queued key.
+    // A later change moves `poll` to IRQ1 and waits with `hlt`.
     loop {
         drivers::keyboard::poll();
         while let Some(key) = drivers::keyboard::next_key() {

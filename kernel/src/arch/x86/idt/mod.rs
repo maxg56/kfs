@@ -1,18 +1,33 @@
-//! The Kernel's IDT: the 32 CPU exceptions only, each turned into a Kernel panic (a
-//! Kernel error for `int3`); IRQs come with KFS-4 (ADR 0010).
+//! The Kernel's IDT: the 32 CPU Exceptions, each turned into a Kernel panic (a Kernel
+//! error for `int3`), then the 16 IRQs, each handed to the `interrupts` callbacks
+//! (ADR 0010).
 
 mod handler;
+#[cfg(test)]
+mod raise;
+mod slot;
 mod stubs;
+
+pub use handler::InterruptFrame;
+#[cfg(test)]
+pub use raise::raise_irq;
+pub use slot::{Handler, HandlerSlot};
 
 use core::arch::asm;
 
 use super::gdt::KERNEL_CODE;
+use super::pic;
 use crate::sync::SpinLock;
 
 /// Gates in the table: every vector the CPU can raise.
 const GATES: usize = 256;
-/// Vectors 0-31 are the CPU exceptions; the rest stay absent until KFS-4.
+/// Vectors 0-31 are the CPU Exceptions.
 const EXCEPTIONS: usize = 32;
+/// The PIC's IRQs, on the 16 vectors after the Exceptions (see `pic::init`).
+pub const IRQS: usize = 16;
+/// Vectors with a gate: the Exceptions and the IRQs. The rest stay absent.
+const VECTORS: usize = EXCEPTIONS + IRQS;
+const _: () = assert!(EXCEPTIONS == pic::MASTER_OFFSET as usize);
 /// Gate attributes: P(7) DPL(6-5) 0(4) type(3-0).
 /// 1000_1110: present, ring 0, 32-bit interrupt gate (IF cleared on entry).
 const INTERRUPT_GATE: u8 = 0x8E;
@@ -50,7 +65,7 @@ pub struct Idtr {
     pub base: u32,
 }
 
-/// Points the exception gates at their stubs and loads the table. Interrupts stay off.
+/// Points the Exception and IRQ gates at their stubs and loads the table. Interrupts stay off.
 pub fn init() {
     let mut idt = IDT.lock();
     for (gate, &stub) in idt.iter_mut().zip(stubs::addresses()) {
