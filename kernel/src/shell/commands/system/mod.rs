@@ -63,14 +63,14 @@ pub fn reboot(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
     x86::reboot()
 }
 
-/// Stops the CPU with interrupts off.
+/// Stops the CPU with interrupts off and the general registers cleared.
 ///
 /// # Errors
 ///
 /// [`Usage`] if `args` is not empty.
 pub fn halt(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
     no_args(args)?;
-    x86::halt_forever()
+    x86::halt_clean()
 }
 
 #[cfg(test)]
