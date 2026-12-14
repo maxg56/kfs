@@ -7,6 +7,7 @@ Then look at each OUT_DIR/NN-name.png against the expectation printed for it.
 The hardware cursor blinks, so a screenshot may catch it switched off.
 """
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -36,6 +37,30 @@ class Monitor:
         self.sock.sendall((command + "\n").encode())
         time.sleep(pause)
 
+    def query(self, command, pause=0.5):
+        """Sends a monitor command and returns what QEMU printed in reply."""
+        self.sock.settimeout(0.2)
+        try:
+            while self.sock.recv(65536):  # drop the banner and the echoes of earlier commands
+                pass
+        except socket.timeout:
+            pass
+        self.send(command, pause)
+        reply = b""
+        try:
+            while chunk := self.sock.recv(65536):
+                reply += chunk
+        except socket.timeout:
+            pass
+        return reply.decode(errors="replace")
+
+    def cleared_registers(self):
+        """The general registers `info registers` shows that are not 0, as name -> value."""
+        shown = dict(re.findall(r"\b(E(?:AX|BX|CX|DX|SI|DI|BP))=([0-9a-f]{8})", self.query("info registers")))
+        if len(shown) != 7:
+            sys.exit("checklist: no registers in the monitor's reply")
+        return {name: value for name, value in shown.items() if int(value, 16) != 0}
+
     def keys(self, *names):
         for name in names:
             self.send("sendkey " + name)
@@ -47,6 +72,14 @@ class Monitor:
     def screenshot(self, path):
         time.sleep(0.4)  # let the Kernel echo what was just typed
         self.send(f"screendump {path} -f png", 0.5)
+
+
+def registers_are_zero(m, what):
+    """The expectation of a step that checks EAX to EDI and EBP over the monitor, failing the run if not."""
+    left = m.cleared_registers()
+    if left:
+        sys.exit(f"checklist: after {what}, not zero: " + ", ".join(f"{k}={v}" for k, v in left.items()))
+    return f"after {what}, `info registers` shows EAX, EBX, ECX, EDX, ESI, EDI and EBP at 0 (checked: ok); the screen is as before"
 
 
 def steps(m):
@@ -148,6 +181,7 @@ def steps(m):
     yield "reboot", "same as boot: the Kernel booted again"
     m.type("halt"); m.keys("ret"); m.type("x")
     yield "halt", '"kfs> halt" under the banner and nothing after it: the "x" typed next never shows'
+    yield "halt-registers", registers_are_zero(m, "halt")
     m.send("system_reset"); time.sleep(3)
     m.type("panic warn"); m.keys("ret")
     yield "panic-warn", ('under the banner, "kfs> panic warn", then "kernel error: requested from the Shell" in '
@@ -158,6 +192,7 @@ def steps(m):
                     '"ESP=... EBP=... EIP=-------- EFLAGS=...", "CR0=... CR2=... CR3=..." (8 hex digits each, '
                     'CR0 odd: protected mode); then "#0 ret=0x... ebp=0x... name+0x..." lines, EBPs increasing, the first ones "__rustc::rust_begin_unwind", "core::panicking::panic_fmt", "kernel::shell::commands::debug::panic"; nothing after: the '
                     '"x" typed next never shows')
+    yield "panic-registers", registers_are_zero(m, "panic")
 
 
 def main():
