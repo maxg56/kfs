@@ -8,11 +8,14 @@ pub mod port;
 mod reset;
 mod stack;
 
-#[cfg(not(test))]
-pub use cpu::disable_interrupts;
+#[cfg(test)]
+pub use cpu::tests::with_irqs_masked;
 #[cfg(test)]
 pub use cpu::{CR0_PG, CR0_WP};
-pub use cpu::{Registers, cr0, cr2, cr3, eflags, halt_forever, registers};
+pub use cpu::{
+    Registers, cr0, cr2, cr3, disable_interrupts, eflags, enable_interrupts, halt_forever,
+    interrupts_enabled, registers,
+};
 #[cfg(test)]
 pub use image::CONVENTIONAL_END;
 pub use image::{KERNEL_VMA, kernel_image, symbol_table, with_identity};

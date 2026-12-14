@@ -7,11 +7,41 @@ pub const CR0_WP: u32 = 1 << 16;
 #[cfg_attr(not(test), allow(dead_code))]
 pub const CR0_PG: u32 = 1 << 31;
 
+/// EFLAGS' Interrupt Flag: set, the CPU takes maskable interrupts.
+const EFLAGS_IF: u32 = 1 << 9;
+
 /// Stops this CPU from taking maskable interrupts (`cli`) until something runs `sti`.
-#[cfg_attr(test, allow(dead_code))] // a test build's Kernel panic goes to the test runner
 pub fn disable_interrupts() {
     // SAFETY: `cli` only stops this CPU from taking maskable interrupts.
     unsafe { asm!("cli", options(nomem, nostack)) };
+}
+
+/// Lets this CPU take maskable interrupts (`sti`).
+///
+/// The caller must have a handler behind every vector that can fire; the interrupt
+/// window opens after the next instruction.
+pub fn enable_interrupts() {
+    // SAFETY: `sti` itself only changes EFLAGS.IF; what an interrupt then runs is the IDT's
+    // business, and the Kernel enables them only once its IRQ gates are installed.
+    unsafe { asm!("sti", options(nomem, nostack)) };
+}
+
+/// Whether this CPU takes maskable interrupts now (EFLAGS.IF).
+pub fn interrupts_enabled() -> bool {
+    eflags() & EFLAGS_IF != 0
+}
+
+/// Runs `f` with interrupts off, then puts EFLAGS.IF back as it was: calls nest, and
+/// `f` finding interrupts already off leaves them off.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn without_interrupts<R>(f: impl FnOnce() -> R) -> R {
+    let were_enabled = interrupts_enabled();
+    disable_interrupts();
+    let result = f();
+    if were_enabled {
+        enable_interrupts();
+    }
+    result
 }
 
 /// Stops this CPU for good: interrupts off, then `hlt` in a loop; never returns.
@@ -113,3 +143,6 @@ pub unsafe fn load_cr3(directory: u32) {
     // SAFETY: forwarded from the caller.
     unsafe { asm!("mov cr3, {}", in(reg) directory, options(nostack, preserves_flags)) };
 }
+
+#[cfg(test)]
+pub mod tests;
