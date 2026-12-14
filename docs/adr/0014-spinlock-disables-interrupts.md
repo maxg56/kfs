@@ -8,4 +8,4 @@ This does not lift the lock rule. A handler still takes no lock and prints nothi
 
 The cost is IRQ latency: an interrupt that arrives while a lock is held waits until the guard drops. Critical sections here are short (a Terminal write, a heap block walk), and the keyboard and PIT tolerate it; a long section under a lock now delays the Tick too. Guards must drop in reverse order of locking, which scoped guards do; dropping an outer guard first would turn interrupts on while the inner one is still held.
 
-Tests that set IF run with every IRQ masked at the PICs (`with_irqs_masked`): a test build doesn't remap them, so IRQ0 would land on vector 8, the double fault gate.
+Tests that set IF run with every IRQ masked at the PICs (`with_irqs_masked`): a test that sets IF would otherwise let a real IRQ (the PIT's IRQ0, say) reach a callback or an unexpected stub in the middle of it.

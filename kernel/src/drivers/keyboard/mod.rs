@@ -1,6 +1,6 @@
 //! [`poll`] is the producer: it reads the controller, decodes and pushes into a lock-free
 //! [`KeyQueue`]. Everything else takes keys with [`next_key`] and never sees a port, so
-//! KFS-4 can call [`poll`] from IRQ1 instead of the `kmain` loop without touching callers.
+//! an IRQ1 callback can call [`poll`] instead of the `kmain` loop without touching callers.
 
 use core::cell::UnsafeCell;
 
@@ -47,9 +47,10 @@ struct Keyboard {
 }
 
 // SAFETY: only `poll` touches `decoder` or pushes, only `next_key` pops, and neither runs
-// from two contexts at once: today there is one context (one CPU, interrupts off, no IDT);
-// in KFS-4 the code enabling interrupts must make IRQ1 `poll`'s only caller and the kmain
-// loop `next_key`'s. So the decoder has one user and the queue one producer and one
+// from two contexts at once: today there is one context (one CPU; interrupts are on but IRQ1
+// stays masked and has no callback, so only the kmain loop calls `poll` and `next_key`);
+// the code that registers an IRQ1 callback must make it `poll`'s only caller (and drop the
+// loop's call) and leave the kmain loop `next_key`'s. So the decoder has one user and the queue one producer and one
 // consumer: a slot belongs to the producer from the consumer's Release store of `head`
 // that frees it to the producer's Release store of `tail` that publishes it, and to the
 // consumer from there on; each side Acquire-loads the other's index before touching one.
@@ -61,9 +62,9 @@ static KEYBOARD: Keyboard = Keyboard {
 };
 
 /// The producer: reads a waiting byte from the PS/2 controller, if any, and pushes the key
-/// it completes. Takes no lock and prints nothing, so IRQ1 can call it (KFS-4); a key that
-/// finds the queue full is dropped. Never blocks. Its one caller is the kmain loop until
-/// KFS-4, IRQ1 after (see `Keyboard`).
+/// it completes. Takes no lock and prints nothing, so an IRQ1 callback can call it; a key
+/// that finds the queue full is dropped. Never blocks. Its one caller is the kmain loop until
+/// the keyboard moves to IRQ1, that callback after (see `Keyboard`).
 pub fn poll() {
     // SAFETY: 0x64 is the PS/2 controller's status port; reading it has no side effect.
     let status = unsafe { inb(STATUS_PORT) };

@@ -39,8 +39,8 @@ pub fn read_mapped(start: u32, buf: &mut [u8]) -> bool {
         return false;
     }
     for (addr, byte) in (start..end).zip(buf) {
-        // SAFETY: the Page holding `addr` is mapped (checked above; no interrupts
-        // yet (KFS-4): nothing can unmap it between the check and the read) and any bits are
+        // SAFETY: the Page holding `addr` is mapped (checked above; no interrupt
+        // handler unmaps a Page: nothing can unmap it between the check and the read) and any bits are
         // a valid u8. Volatile, as the memory may be a device's or change under us.
         *byte = unsafe { (addr as *const u8).read_volatile() };
     }

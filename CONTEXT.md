@@ -29,7 +29,7 @@ The 16-bit value loaded into a segment register: a GDT index shifted left by 3, 
 _Avoid_: Segment, selector index
 
 **IDT**:
-The Interrupt Descriptor Table: one gate per vector, telling the CPU which handler to run. For now it holds the CPU exceptions only.
+The Interrupt Descriptor Table: one gate per vector, telling the CPU which handler to run. It holds a gate for each Exception (vectors 0-31) and each IRQ (vectors 32-47).
 _Avoid_: Interrupt table, vector table
 
 **PIC**:
@@ -39,6 +39,10 @@ _Avoid_: Interrupt controller (alone), 8259
 **IRQ**:
 An interrupt a device raises through the PIC, numbered 0-15 (IRQ1 is the keyboard); IRQ n arrives on vector 32 + n. As opposed to an Exception, raised by the CPU itself.
 _Avoid_: Hardware interrupt, interrupt (alone)
+
+**Interrupt handler**:
+The callback the Kernel registers for an IRQ (`interrupts::register`), a function that takes the interrupt's frame and runs when the IRQ fires. It takes no lock and prints nothing; whatever it has to hand over goes through a lock-free queue. As opposed to the IDT's stubs, which call it.
+_Avoid_: ISR, IRQ handler, hook
 
 **EOI**:
 End Of Interrupt: the command the Kernel writes to the PIC (to the slave first for IRQs 8-15, then to the master) when it is done with an IRQ, so the PIC can raise the next one on that line.
