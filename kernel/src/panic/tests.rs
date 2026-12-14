@@ -56,3 +56,33 @@ fn a_kernel_error_is_shown_and_execution_carries_on() {
             .starts_with(b"after ")
     );
 }
+
+/// The panic screen's stack part: the trace's first line, then the dump's header, both
+/// to be found in the copy the panic saved.
+fn shows_the_saved_stack() {
+    let row = (0..HEIGHT)
+        .rev()
+        .find(|&row| vga_bytes_of_row(row).starts_with(b"kernel panic: "))
+        .expect("no panic on the VGA buffer");
+    let hex = |bytes: &[u8]| u32::from_str_radix(core::str::from_utf8(bytes).unwrap(), 16).unwrap();
+    // "#0 ret=0x........ ebp=0x........ name+0x..", the rest of the line being the name.
+    let frame = vga_bytes_of_row(row + 4);
+    let (ret, ebp) = (hex(&frame[9..17]), hex(&frame[24..32]) as usize);
+    crate::stack::with_saved(|saved| {
+        assert_eq!(saved.word_at(ebp + 4), Some(ret), "trace not from the copy");
+        assert_eq!(saved.bounds(), crate::arch::x86::stack_bounds());
+        let header = (row + 5..HEIGHT)
+            .map(vga_bytes_of_row)
+            .find(|line| line.starts_with(b"ESP 0x"))
+            .expect("no stack dump");
+        assert_eq!(hex(&header[6..14]) as usize, saved.esp());
+        assert_eq!(hex(&header[22..30]) as usize, saved.ebp());
+    });
+}
+
+#[test_case]
+static THE_PANIC_SCREEN_SHOWS_THE_TRACE_AND_DUMP_OF_THE_SAVED_STACK: ShouldPanic = ShouldPanic {
+    name: "kernel::panic::the_panic_screen_shows_the_trace_and_dump_of_the_saved_stack",
+    test: || panic!("saved stack"),
+    check: shows_the_saved_stack,
+};

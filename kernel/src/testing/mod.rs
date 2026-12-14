@@ -105,6 +105,7 @@ pub fn fatal(reason: impl fmt::Display, ctx: &Context) -> ! {
     // Taken first, so a panic inside `check` counts as a failure.
     let expected = EXPECTED_PANIC.lock().take();
     if let Some(check) = expected {
+        crate::stack::save();
         // SAFETY: the panicking test never resumes, so whatever it held stays unused.
         unsafe { crate::panic::show(reason, ctx) };
         check();
