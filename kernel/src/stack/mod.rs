@@ -1,10 +1,14 @@
 use crate::drivers::vga::HEIGHT;
 
 mod dump;
+#[cfg(test)]
+mod fake;
+mod save;
 mod trace;
 
-pub use dump::dump;
-pub use trace::{trace, trace_from};
+pub use dump::{dump, dump_saved};
+pub use save::{Saved, save, with_saved};
+pub use trace::{trace, trace_saved};
 
 const ROW_WORDS: usize = 4;
 const ROW_BYTES: usize = ROW_WORDS * size_of::<u32>();

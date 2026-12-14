@@ -1,6 +1,6 @@
 use core::fmt;
 
-use super::MAX_FRAMES;
+use super::{MAX_FRAMES, Saved};
 use crate::arch::x86;
 use crate::drivers::vga::WIDTH;
 use crate::symbols::{self, Table};
@@ -22,6 +22,24 @@ pub fn trace(out: &mut dyn fmt::Write) -> fmt::Result {
 /// frame that isn't on the stack.
 pub fn trace_from(ebp: usize, out: &mut dyn fmt::Write) -> fmt::Result {
     trace_with(ebp, &symbols::table(), out)
+}
+
+/// [`trace_from`] on the saved copy of the stack: reads its words, never the live stack,
+/// and ends where the copy does.
+pub fn trace_saved(ebp: usize, saved: &Saved, out: &mut dyn fmt::Write) -> fmt::Result {
+    trace_saved_with(ebp, saved, &symbols::table(), out)
+}
+
+pub(super) fn trace_saved_with(
+    ebp: usize,
+    saved: &Saved,
+    names: &Table,
+    out: &mut dyn fmt::Write,
+) -> fmt::Result {
+    let (start, end) = (saved.start(), saved.end());
+    walk(out, names, ebp, start, end, |addr| {
+        saved.word_at(addr).unwrap_or(0)
+    })
 }
 
 /// [`trace_from`], naming functions from `names`.

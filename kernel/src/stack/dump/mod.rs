@@ -1,7 +1,7 @@
 use core::fmt;
 use core::ops::Range;
 
-use super::{MAX_ROWS, ROW_BYTES, ROW_WORDS};
+use super::{MAX_ROWS, ROW_BYTES, ROW_WORDS, Saved};
 use crate::arch::x86;
 
 /// Writes the live Kernel stack to `out`: a header with ESP, EBP, the stack bounds and
@@ -9,6 +9,22 @@ use crate::arch::x86;
 /// [`MAX_ROWS`] of them. Takes no lock and doesn't allocate.
 pub fn dump(out: &mut dyn fmt::Write) -> fmt::Result {
     snapshot(out, x86::esp(), x86::ebp())
+}
+
+/// Writes the saved copy of the stack to `out` as [`dump`] does the live one, from the
+/// copy's ESP and EBP, but at most `rows` rows of it. Reads nothing live.
+pub fn dump_saved(out: &mut dyn fmt::Write, saved: &Saved, rows: usize) -> fmt::Result {
+    let (bottom, top) = saved.bounds();
+    let words = saved.words();
+    let shown = &words[..words.len().min(rows * ROW_WORDS)];
+    format(
+        out,
+        shown,
+        saved.start(),
+        bottom..top,
+        saved.esp(),
+        saved.ebp(),
+    )
 }
 
 /// Copies the rows [`dump`] shows and formats them. Never inlined, so the copy sits in

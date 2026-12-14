@@ -1,5 +1,8 @@
 use super::*;
 
+use super::super::Saved;
+use super::super::fake::{BOTTOM, fake_stack};
+
 use crate::testing::Buffer;
 
 #[test_case]
@@ -52,4 +55,24 @@ fn esp_lies_within_the_stack_bounds() {
     let mut words = [0; 4];
     assert_eq!(x86::copy_stack(top - 8, &mut words), 2);
     assert_eq!(x86::copy_stack(0, &mut words), 4); // clamped to the bottom
+}
+
+#[test_case]
+fn the_short_dump_shows_the_nearest_rows_of_the_copy() {
+    let (top, copy) = fake_stack(256);
+    let mut saved = Saved::empty();
+    saved.record(top - 0x40, top - 0x10, (BOTTOM, top), copy);
+    let mut out = Buffer::<512>::default();
+    dump_saved(&mut out, &saved, 2).unwrap();
+    let mut lines = out.as_str().lines();
+    assert!(lines.next().unwrap().starts_with("ESP 0x001003c0"));
+    assert!(
+        lines
+            .next()
+            .unwrap()
+            .starts_with("0x001003c0: 001003c0 001003c4")
+    );
+    assert!(lines.next().unwrap().starts_with("0x001003d0:"));
+    assert_eq!(lines.next(), Some("... 2 more rows up to 0x00100400"));
+    assert_eq!(lines.next(), None);
 }

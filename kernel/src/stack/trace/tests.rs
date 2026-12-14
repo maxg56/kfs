@@ -1,5 +1,8 @@
 use super::*;
 
+use super::super::Saved;
+use super::super::fake::{BOTTOM, fake_stack};
+
 use crate::drivers::vga::WIDTH;
 use crate::symbols::tests::encode;
 use crate::testing::Buffer;
@@ -177,4 +180,55 @@ fn outer(names: &Table, out: &mut Buffer<512>) {
 #[inline(never)]
 fn inner(names: &Table, out: &mut Buffer<512>) {
     trace_with(x86::ebp(), names, out).unwrap();
+}
+
+/// A copy of a fake stack holding two frames, at `top - 0x28` and `top - 0x18`, that no
+/// live stack has: tracing it can only read the copy.
+fn saved_two_frames() -> Saved {
+    let top = BOTTOM + 64 * 4;
+    let words = [
+        0,
+        0,
+        (top - 0x18) as u32,
+        0x0010_1aaa,
+        0,
+        0,
+        0,
+        0x0010_1bbb,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let mut saved = Saved::empty();
+    saved.record(top - 0x30, top - 0x28, (BOTTOM, top), |_, buf| {
+        buf[..words.len()].copy_from_slice(&words);
+        words.len()
+    });
+    saved
+}
+
+#[test_case]
+fn the_trace_reads_the_copy_not_the_live_stack() {
+    let saved = saved_two_frames();
+    let mut out = Buffer::<256>::default();
+    trace_saved_with(saved.ebp(), &saved, &Table::new(&[]), &mut out).unwrap();
+    let mut lines = out.as_str().lines();
+    assert_eq!(lines.next(), Some("#0 ret=0x00101aaa ebp=0x001000d8"));
+    assert_eq!(lines.next(), Some("#1 ret=0x00101bbb ebp=0x001000e8"));
+    assert_eq!(lines.next(), None);
+}
+
+#[test_case]
+fn the_trace_stops_where_the_copy_ends() {
+    let (top, copy) = fake_stack(256);
+    let mut saved = Saved::empty();
+    saved.record(top - 0x30, top - 0x30, (BOTTOM, top), copy);
+    let mut out = Buffer::<256>::default();
+    // Every fake word is its own address, so each saved EBP is the frame itself: no loop.
+    trace_saved_with(top - 0x30, &saved, &Table::new(&[]), &mut out).unwrap();
+    assert_eq!(out.as_str().lines().count(), 1);
+    out = Buffer::default();
+    trace_saved_with(top - 0x40, &saved, &Table::new(&[]), &mut out).unwrap();
+    assert_eq!(out.as_str(), "");
 }
