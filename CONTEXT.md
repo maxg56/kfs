@@ -123,8 +123,12 @@ The sorted function addresses and names the Kernel carries, built from the linke
 _Avoid_: Debug info, symbol file
 
 **Kernel panic**:
-A fatal error: the Kernel shows the reason, the registers and a stack trace on Terminal 1, then halts for good.
+A fatal error: the Kernel disables interrupts, saves a copy of its stack, shows the reason, the registers and a stack trace and short dump read from that copy on Terminal 1, then clears its registers and halts for good.
 _Avoid_: Crash, fatal error, oops
+
+**Saved stack**:
+The copy of the Kernel stack (4 KiB at most, from ESP up) a Kernel panic takes before it shows anything. The panic screen reads it instead of the live stack, and it stays in memory, at the `SAVED_STACK` symbol, for a debugger.
+_Avoid_: Stack dump (that is the live view: F12, `stack`), core dump
 
 **Kernel error**:
 A non-fatal error: the Kernel reports it, highlighted, on the Active Terminal and carries on.
