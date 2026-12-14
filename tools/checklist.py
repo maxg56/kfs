@@ -82,10 +82,21 @@ def registers_are_zero(m, what):
     return f"after {what}, `info registers` shows EAX, EBX, ECX, EDX, ESI, EDI and EBP at 0 (checked: ok); the screen is as before"
 
 
+def interrupts_are_on(m):
+    """The expectation of the step that checks EFLAGS.IF over the monitor, failing the run if it is clear."""
+    found = re.search(r"\bEFL=([0-9a-f]{8})", m.query("info registers"))
+    if not found:
+        sys.exit("checklist: no EFLAGS in the monitor's reply")
+    if not int(found.group(1), 16) & 1 << 9:
+        sys.exit(f"checklist: EFLAGS.IF is clear at the prompt (EFL={found.group(1)})")
+    return "at the prompt, `info registers` shows EFLAGS.IF set (checked: ok); the screen is as before, and the keys that follow still reach the Shell"
+
+
 def steps(m):
     yield "boot", ('"42" in large letters, one colour per line (light red, yellow, light green, light cyan, '
                    'light blue, light magenta, white, light grey); below, 16 solid background swatches from black '
                    'to white, the bright ones not blinking; then "kfs> " with the underline cursor after it')
+    yield "interrupts-on", interrupts_are_on(m)
     m.type("a A 1 ! - _ [ { ; :"); m.keys("ret")
     m.type("ab"); m.keys("backspace", "ret", "backspace")
     yield "keys", ('"kfs> a A 1 ! - _ [ { ; :", "unknown command: a", "kfs> a", "unknown command: a", then "kfs> " '
