@@ -66,6 +66,24 @@ static COMMANDS: &[Command] = &[
         run: debug::gdt,
     },
     Command {
+        name: "idt",
+        usage: "[vector]",
+        help: "show the IDTR and each IDT gate, decoded, or only one",
+        run: debug::idt,
+    },
+    Command {
+        name: "irq",
+        usage: "",
+        help: "show each IRQ: masked or not, callback, interrupts received",
+        run: debug::irq,
+    },
+    Command {
+        name: "int",
+        usage: "<0|3|4|6|13>",
+        help: "raise that Exception by software",
+        run: debug::int,
+    },
+    Command {
         name: "panic",
         usage: "[warn]",
         help: "raise a Kernel panic, or with warn a Kernel error",

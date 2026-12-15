@@ -1,9 +1,14 @@
 use core::fmt;
 
 use super::{Usage, no_args, optional_arg};
+
+mod idt;
+mod int;
 use crate::arch::x86;
 use crate::kernel_error;
 use crate::shell::parse::parse_number;
+pub use idt::{idt, irq};
+pub use int::int;
 
 /// Dumps the Kernel stack then prints its trace to `out`, as F12 does.
 ///
