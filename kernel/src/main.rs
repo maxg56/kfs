@@ -62,8 +62,10 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     banner::show();
     let mut shell = Shell::new();
     shell.prompt_once();
-    // The PIC, the IDT and the terminals are set: the keyboard becomes IRQ1's callback
-    // (the only one so far), then interrupts go on. Every other IRQ stays masked.
+    // The PIC, the IDT and the terminals are set: the PIT's callback (IRQ0) counts the Ticks
+    // and the keyboard's (IRQ1) queues the keys, then interrupts go on. Every other IRQ
+    // stays masked.
+    drivers::pit::init();
     drivers::keyboard::init();
     interrupts::enable();
     // IRQ1 produces the keys; the loop only consumes them. It drains the queue, then waits
