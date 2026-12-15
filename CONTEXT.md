@@ -29,7 +29,7 @@ The 16-bit value loaded into a segment register: a GDT index shifted left by 3, 
 _Avoid_: Segment, selector index
 
 **IDT**:
-The Interrupt Descriptor Table: one gate per vector, telling the CPU which handler to run. It holds a gate for each Exception (vectors 0-31) and each IRQ (vectors 32-47).
+The Interrupt Descriptor Table: one gate per vector, telling the CPU which handler to run. It holds a gate for each Exception (vectors 0-31), each IRQ (vectors 32-47) and the Syscall (vector 0x80).
 _Avoid_: Interrupt table, vector table
 
 **PIC**:
@@ -51,6 +51,10 @@ _Avoid_: Timer interrupt, jiffy, clock cycle
 **Signal**:
 A numbered event (0-31: `Tick`, `Key`, then `User(0)` to `User(29)`) that any code raises with `signal::raise`, an Interrupt handler included, and that the Kernel delivers later, outside the interrupt, to the callback registered for it (`signal::register`), from the `kmain` loop. Raising only sets a bit, so a Signal raised twice before the delivery is delivered once. As opposed to an Interrupt handler, which runs inside the interrupt, on the interrupted code's stack, and may take no lock and print nothing: a Signal's callback runs with interrupts on and may do both. The recipient is the Kernel, there are no processes.
 _Avoid_: Event, message, Unix signal
+
+**Syscall**:
+A request to the Kernel through `int 0x80`: the number in EAX, the arguments in EBX, ECX, EDX, ESI, EDI, the result (or `-errno`) back in EAX. Gate `0x80` is the one gate ring 3 may use. It runs inside the interrupt, so like an Interrupt handler it takes no lock and prints nothing: `write` queues its bytes and the `kmain` loop prints them. There is no process yet; only ring 0 calls it.
+_Avoid_: System call (in code), trap
 
 **EOI**:
 End Of Interrupt: the command the Kernel writes to the PIC (to the slave first for IRQs 8-15, then to the master) when it is done with an IRQ, so the PIC can raise the next one on that line.
