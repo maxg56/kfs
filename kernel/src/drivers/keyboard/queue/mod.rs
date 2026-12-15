@@ -5,7 +5,7 @@ use super::Key;
 
 /// How many keys the queue holds before [`KeyQueue::push`] drops them.
 /// A power of two, so the wrapping counters below stay continuous `% QUEUE_SIZE`.
-const QUEUE_SIZE: usize = 16;
+pub(super) const QUEUE_SIZE: usize = 16;
 const _: () = assert!(QUEUE_SIZE.is_power_of_two());
 
 /// A fixed-size ring of keys for one producer and one consumer, with no lock: the
@@ -57,6 +57,12 @@ impl KeyQueue {
         let key = unsafe { *self.slots[head % QUEUE_SIZE].get() };
         self.head.store(head.wrapping_add(1), Ordering::Release);
         Some(key)
+    }
+
+    /// Whether [`KeyQueue::pop`] would return a key now. Consumer side only: the producer
+    /// may push right after, which only makes the answer too pessimistic, never wrong.
+    pub fn is_empty(&self) -> bool {
+        self.tail.load(Ordering::Acquire) == self.head.load(Ordering::Relaxed)
     }
 }
 

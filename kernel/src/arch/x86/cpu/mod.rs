@@ -33,7 +33,6 @@ pub fn interrupts_enabled() -> bool {
 
 /// Runs `f` with interrupts off, then puts EFLAGS.IF back as it was: calls nest, and
 /// `f` finding interrupts already off leaves them off.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn without_interrupts<R>(f: impl FnOnce() -> R) -> R {
     let were_enabled = interrupts_enabled();
     disable_interrupts();
@@ -42,6 +41,22 @@ pub fn without_interrupts<R>(f: impl FnOnce() -> R) -> R {
         enable_interrupts();
     }
     result
+}
+
+/// Waits for the next interrupt unless `work_pending` says there is already something to
+/// do, without losing a wakeup: it runs `work_pending` with interrupts off, then either
+/// `sti; hlt` (the CPU takes no interrupt between the two, so one that arrived since the
+/// check wakes the `hlt` at once) or just `sti`. Returns with interrupts on.
+pub fn wait_for_interrupt_unless(work_pending: impl FnOnce() -> bool) {
+    disable_interrupts();
+    if work_pending() {
+        enable_interrupts();
+        return;
+    }
+    // SAFETY: `sti; hlt` only enables interrupts and stops this CPU until one arrives; the
+    // IDT's gates run what it raises, as for `enable_interrupts`. Kmain calls this after
+    // the IRQ gates are installed.
+    unsafe { asm!("sti", "hlt", options(nomem, nostack)) };
 }
 
 /// Stops this CPU for good: interrupts off, then `hlt` in a loop; never returns.

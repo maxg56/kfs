@@ -1,10 +1,13 @@
-//! [`poll`] is the producer: it reads the controller, decodes and pushes into a lock-free
-//! [`KeyQueue`]. Everything else takes keys with [`next_key`] and never sees a port, so
-//! an IRQ1 callback can call [`poll`] instead of the `kmain` loop without touching callers.
+//! The keyboard is an IRQ1 producer and a `kmain` loop consumer around a lock-free
+//! [`KeyQueue`]. [`init`] registers the IRQ1 callback, which calls [`poll`]: it reads the
+//! controller and [`feed`]s the byte to the decoder, which pushes the key it completes.
+//! The loop takes keys with [`next_key`] and never sees a port.
 
 use core::cell::UnsafeCell;
 
 use crate::arch::x86::port::inb;
+use crate::arch::x86::without_interrupts;
+use crate::interrupts::{self, InterruptFrame};
 
 mod decoder;
 mod layout;
@@ -46,14 +49,17 @@ struct Keyboard {
     keys: KeyQueue,
 }
 
-// SAFETY: only `poll` touches `decoder` or pushes, only `next_key` pops, and neither runs
-// from two contexts at once: today there is one context (one CPU; interrupts are on but IRQ1
-// stays masked and has no callback, so only the kmain loop calls `poll` and `next_key`);
-// the code that registers an IRQ1 callback must make it `poll`'s only caller (and drop the
-// loop's call) and leave the kmain loop `next_key`'s. So the decoder has one user and the queue one producer and one
-// consumer: a slot belongs to the producer from the consumer's Release store of `head`
-// that frees it to the producer's Release store of `tail` that publishes it, and to the
-// consumer from there on; each side Acquire-loads the other's index before touching one.
+// SAFETY: only `feed` touches `decoder` or pushes, only `next_key` and `has_key` pop or read
+// the queue's head, and they run in two fixed contexts that never share a role. IRQ1 is
+// `poll`'s only caller (through its callback, `on_irq`), and `poll` is `feed`'s only caller
+// outside tests; an interrupt gate clears IF, so IRQ1 can't interrupt itself, and the one
+// CPU runs one callback at a time. The `kmain` loop is `next_key`'s and `has_key`'s only
+// caller. So the decoder has one user and the queue one producer and one consumer: a slot
+// belongs to the producer from the consumer's Release store of `head` that frees it to the
+// producer's Release store of `tail` that publishes it, and to the consumer from there on;
+// each side Acquire-loads the other's index before touching one. The consumer is itself
+// interrupted by the producer, which is fine: the indexes are atomics and the producer
+// never touches what the consumer is reading.
 unsafe impl Sync for Keyboard {}
 
 static KEYBOARD: Keyboard = Keyboard {
@@ -61,11 +67,40 @@ static KEYBOARD: Keyboard = Keyboard {
     keys: KeyQueue::new(),
 };
 
-/// The producer: reads a waiting byte from the PS/2 controller, if any, and pushes the key
-/// it completes. Takes no lock and prints nothing, so an IRQ1 callback can call it; a key
-/// that finds the queue full is dropped. Never blocks. Its one caller is the kmain loop until
-/// the keyboard moves to IRQ1, that callback after (see `Keyboard`).
-pub fn poll() {
+/// Reads before `init` gives up emptying the output buffer: more than any real backlog.
+const FLUSH_LIMIT: usize = 16;
+
+/// Makes IRQ1 the producer: empties the controller's output buffer, then registers
+/// [`on_irq`] and unmasks the line. Call it once, before interrupts are enabled.
+///
+/// IRQ1 is edge-triggered: a byte already waiting (a key hit during boot, a release from
+/// the GRUB menu) keeps the line high, and `pic::init` reset the PIC's edge detection, so
+/// no edge would ever come and the keyboard would stay dead. The flush runs with
+/// interrupts off and before the unmask: a byte arriving after it raises an edge the
+/// masked PIC latches, and the unmask delivers it.
+pub fn init() {
+    without_interrupts(|| {
+        for _ in 0..FLUSH_LIMIT {
+            // SAFETY: reading the 8042 status has no side effect.
+            if unsafe { inb(STATUS_PORT) } & OUTPUT_FULL == 0 {
+                break;
+            }
+            // SAFETY: the status says a byte is waiting on the data port; reading it
+            // consumes it, and the Kernel has no consumer of it yet.
+            unsafe { inb(DATA_PORT) };
+        }
+        interrupts::register(1, on_irq);
+    });
+}
+
+/// The IRQ1 callback. Takes no lock and prints nothing.
+fn on_irq(_: &mut InterruptFrame) {
+    poll();
+}
+
+/// Reads a waiting byte from the PS/2 controller, if any, and [`feed`]s it. Takes no lock
+/// and prints nothing; never blocks. Its one caller is the IRQ1 callback (see `Keyboard`).
+fn poll() {
     // SAFETY: 0x64 is the PS/2 controller's status port; reading it has no side effect.
     let status = unsafe { inb(STATUS_PORT) };
     if status & OUTPUT_FULL == 0 {
@@ -77,15 +112,32 @@ pub fn poll() {
     if status & FROM_AUX != 0 {
         return;
     }
-    // SAFETY: `poll` is the decoder's only user and never runs in two contexts at once
-    // (see `Keyboard`), so this is the only reference to it.
+    feed(byte);
+}
+
+/// Decodes one scancode byte and pushes the key it completes; a key that finds the queue
+/// full is dropped. The part of [`poll`] that needs no port, so tests drive it from a
+/// callback fired by `int 0x21`. Takes no lock and prints nothing.
+fn feed(byte: u8) {
+    // SAFETY: `feed` runs in one context at a time, IRQ1's (see `Keyboard`), so this is the
+    // only reference to the decoder.
     let decoder = unsafe { &mut *KEYBOARD.decoder.get() };
     if let Some(key) = decoder.feed(byte) {
         KEYBOARD.keys.push(key);
     }
 }
 
-/// The oldest key [`poll`] queued, or `None` if there is none. Never blocks.
+/// The oldest key the IRQ1 callback queued, or `None` if there is none. Never blocks.
+/// Only the `kmain` loop calls it.
 pub fn next_key() -> Option<Key> {
     KEYBOARD.keys.pop()
 }
+
+/// Whether [`next_key`] would return a key now: what the loop checks, with interrupts off,
+/// before it waits. Only the `kmain` loop calls it.
+pub fn has_key() -> bool {
+    !KEYBOARD.keys.is_empty()
+}
+
+#[cfg(test)]
+mod tests;

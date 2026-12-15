@@ -62,17 +62,20 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
     banner::show();
     let mut shell = Shell::new();
     shell.prompt_once();
-    // The PIC, the IDT and the terminals are set. Every IRQ is still masked: nobody has
-    // registered a callback yet, the keyboard (IRQ1) least of all.
+    // The PIC, the IDT and the terminals are set: the keyboard becomes IRQ1's callback
+    // (the only one so far), then interrupts go on. Every other IRQ stays masked.
+    drivers::keyboard::init();
     interrupts::enable();
-    // The loop is still the keyboard's producer: it polls, then acts on every queued key.
-    // A later change moves `poll` to IRQ1 and waits with `hlt`.
+    // IRQ1 produces the keys; the loop only consumes them. It drains the queue, then waits
+    // for the next interrupt. The check and the wait are one step with interrupts off in
+    // between (`sti; hlt`), so a key that lands after the check isn't missed.
     loop {
-        drivers::keyboard::poll();
         while let Some(key) = drivers::keyboard::next_key() {
             input::dispatch(&mut shell, key);
         }
-        core::hint::spin_loop();
+        // Later work delivered outside interrupts (signals) goes here, before the wait,
+        // and its "something pending" test joins `has_key` below.
+        arch::x86::wait_for_interrupt_unless(drivers::keyboard::has_key);
     }
 }
 

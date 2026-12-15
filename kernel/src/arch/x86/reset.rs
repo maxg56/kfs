@@ -11,6 +11,9 @@ const PS2_RETRIES: usize = 100_000;
 
 /// Restarts the machine through the 8042 reset line, or by a triple fault if that does nothing.
 pub fn reboot() -> ! {
+    // The keyboard's IRQ1 callback reads this controller's ports; keep it from running
+    // between our status read and our command. Nothing turns them back on: we reset.
+    super::disable_interrupts();
     for _ in 0..PS2_RETRIES {
         // SAFETY: reading the 8042 status has no side effect.
         if unsafe { port::inb(PS2_COMMAND) } & PS2_INPUT_FULL == 0 {

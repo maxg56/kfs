@@ -63,3 +63,17 @@ fn nested_without_interrupts_enable_only_at_the_outermost_exit() {
 fn without_interrupts_returns_the_closures_value() {
     assert_eq!(without_interrupts(|| 7), 7);
 }
+
+#[test_case]
+fn wait_for_interrupt_unless_skips_hlt_when_there_is_work_and_leaves_interrupts_on() {
+    with_irqs_masked(|| {
+        enable_interrupts();
+        let mut asked_with_interrupts_on = true;
+        wait_for_interrupt_unless(|| {
+            asked_with_interrupts_on = interrupts_enabled();
+            true
+        });
+        assert!(!asked_with_interrupts_on);
+        assert!(interrupts_enabled());
+    });
+}
