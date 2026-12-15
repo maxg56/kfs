@@ -109,8 +109,8 @@ pub fn with_lock_held(f: fn()) {
     f();
 }
 
-#[cfg(test)]
-fn active() -> usize {
+/// Index of the Active Terminal, between 0 and `COUNT - 1`.
+pub fn active() -> usize {
     TERMINALS.lock().active
 }
 

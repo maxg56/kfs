@@ -3,7 +3,7 @@
 
 mod commands;
 mod completion;
-mod editor;
+pub mod editor;
 mod parse;
 
 use core::fmt::Write as _;

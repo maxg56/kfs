@@ -53,8 +53,13 @@ struct Keyboard {
 // the queue's head, and they run in two fixed contexts that never share a role. IRQ1 is
 // `poll`'s only caller (through its callback, `on_irq`), and `poll` is `feed`'s only caller
 // outside tests; an interrupt gate clears IF, so IRQ1 can't interrupt itself, and the one
-// CPU runs one callback at a time. The `kmain` loop is `next_key`'s and `has_key`'s only
-// caller. So the decoder has one user and the queue one producer and one consumer: a slot
+// CPU runs one callback at a time. `next_key` and `has_key` are called only from the `kmain`
+// loop's context, one call at a time: the loop itself (`next_key` there, `has_key` from
+// `input::idle`'s sleep check) and `input::get_line`, which runs inside a Shell command
+// that `dispatch` called after `next_key` returned, so it never overlaps the loop's own
+// call. No interrupt callback calls them. (A Signal callback runs inside `idle`, between two
+// calls; `get_line`'s doc forbids it there, and even then the calls would nest, not overlap.)
+// So the decoder has one user and the queue one producer and one consumer: a slot
 // belongs to the producer from the consumer's Release store of `head` that frees it to the
 // producer's Release store of `tail` that publishes it, and to the consumer from there on;
 // each side Acquire-loads the other's index before touching one. The consumer is itself
@@ -128,13 +133,13 @@ fn feed(byte: u8) {
 }
 
 /// The oldest key the IRQ1 callback queued, or `None` if there is none. Never blocks.
-/// Only the `kmain` loop calls it.
+/// Only the `kmain` loop's context calls it: the loop and `input::get_line`, never an interrupt callback.
 pub fn next_key() -> Option<Key> {
     KEYBOARD.keys.pop()
 }
 
 /// Whether [`next_key`] would return a key now: what the loop checks, with interrupts off,
-/// before it waits. Only the `kmain` loop calls it.
+/// before it waits. Only the `kmain` loop's context calls it (`input::work_pending`).
 pub fn has_key() -> bool {
     !KEYBOARD.keys.is_empty()
 }
