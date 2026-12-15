@@ -1,10 +1,12 @@
-use super::{Key, Layout};
+use super::{Key, Layout, layout};
 
 /// The scancode prefix of extended keys such as PgUp, PgDn and the arrows; without it,
 /// the same codes are the numeric keypad's, which types nothing.
 const EXTENDED: u8 = 0xE0;
 const RELEASE_BIT: u8 = 0x80;
 const LEFT_SHIFT: u8 = 0x2A;
+/// With the `0xE0` prefix, the right Alt key, AltGr; without it, Left Alt, which types nothing.
+const ALT: u8 = 0x38;
 const RIGHT_SHIFT: u8 = 0x36;
 const ENTER: u8 = 0x1C;
 const BACKSPACE: u8 = 0x0E;
@@ -22,21 +24,36 @@ const END: u8 = 0x4F;
 const DOWN: u8 = 0x50;
 const DELETE: u8 = 0x53;
 
-/// Turns the keyboard's scancode stream into [`Key`]s, keeping Shift and the `0xE0` prefix between bytes.
+/// Turns the keyboard's scancode stream into [`Key`]s, keeping Shift, AltGr and the `0xE0` prefix between bytes.
 pub struct Decoder {
-    layout: &'static Layout,
+    /// A fixed layout, or `None` to follow the active one, loaded afresh for each scancode.
+    layout: Option<&'static Layout>,
     left_shift: bool,
     right_shift: bool,
+    altgr: bool,
     extended: bool,
 }
 
 impl Decoder {
-    /// A decoder with no key held that types characters through `layout`.
+    /// A decoder with no key held that types characters through `layout`, whatever the active layout: for tests.
+    #[cfg(test)]
     pub const fn new(layout: &'static Layout) -> Self {
+        Self::with(Some(layout))
+    }
+
+    /// A decoder with no key held that types through whichever layout is active when each
+    /// scancode arrives (`layout::set_active`): changing the layout never writes to it, so
+    /// the modifiers it holds stay right.
+    pub const fn following_active() -> Self {
+        Self::with(None)
+    }
+
+    const fn with(layout: Option<&'static Layout>) -> Self {
         Self {
             layout,
             left_shift: false,
             right_shift: false,
+            altgr: false,
             extended: false,
         }
     }
@@ -54,6 +71,10 @@ impl Decoder {
         let code = scancode & !RELEASE_BIT;
         if extended {
             // Extended keys never touch Shift: the `E0 2A` of some keys is not Shift.
+            if code == ALT {
+                self.altgr = !released;
+                return None;
+            }
             if released {
                 return None;
             }
@@ -80,9 +101,9 @@ impl Decoder {
             F1..=F4 => return Some(Key::Function(code - F1 + 1)),
             F12 => return Some(Key::Function(12)),
             _ => {
-                return self
-                    .layout
-                    .translate(code, self.left_shift || self.right_shift)
+                let layout = self.layout.unwrap_or_else(layout::active);
+                return layout
+                    .translate(code, self.left_shift || self.right_shift, self.altgr)
                     .map(Key::Char);
             }
         }

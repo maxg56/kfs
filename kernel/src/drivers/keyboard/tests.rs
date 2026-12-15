@@ -129,3 +129,55 @@ fn init_empties_a_byte_left_in_the_controller_so_irq1_can_fire_again() {
     );
     assert_eq!(next_key(), None);
 }
+
+fn restore_us() {
+    assert!(set_layout("us"));
+}
+
+#[test_case]
+fn layout_fr_changes_the_decoding_of_the_next_scancode() {
+    drain();
+    assert_eq!(layout_name(), "us");
+    feed(0x10);
+    assert_eq!(next_key(), Some(Key::Char('q')));
+    assert!(set_layout("fr"));
+    assert_eq!(layout_name(), "fr");
+    feed(0x10);
+    feed(0xE0);
+    feed(0x38);
+    feed(0x0B);
+    feed(0xE0);
+    feed(0xB8);
+    restore_us();
+    assert_eq!(next_key(), Some(Key::Char('a')));
+    assert_eq!(next_key(), Some(Key::Char('@')));
+    feed(0x10);
+    assert_eq!(next_key(), Some(Key::Char('q')));
+}
+
+#[test_case]
+fn an_unknown_layout_changes_nothing() {
+    assert!(!set_layout("de"));
+    assert!(!set_layout(""));
+    assert_eq!(layout_name(), "us");
+}
+
+#[test_case]
+fn modifiers_held_during_a_layout_change_stay_right() {
+    drain();
+    // Shift and AltGr go down on US, then the layout changes under them.
+    feed(0x2A);
+    feed(0xE0);
+    feed(0x38);
+    assert!(set_layout("fr"));
+    feed(0x02); // AltGr beats Shift, but 1 has no AltGr character
+    feed(0xE0);
+    feed(0xB8);
+    feed(0x02); // Shift still held: 1
+    feed(0xAA);
+    feed(0x02); // released: &
+    restore_us();
+    assert_eq!(next_key(), Some(Key::Char('1')));
+    assert_eq!(next_key(), Some(Key::Char('&')));
+    assert_eq!(next_key(), None);
+}

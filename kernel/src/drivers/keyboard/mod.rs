@@ -14,7 +14,9 @@ mod layout;
 mod queue;
 
 pub use decoder::Decoder;
-pub use layout::{Layout, US_QWERTY};
+pub use layout::Layout;
+#[cfg(test)]
+pub use layout::{FR_AZERTY, US_QWERTY};
 pub use queue::KeyQueue;
 
 /// PS/2 controller status port; bit 0 says the output buffer holds a byte.
@@ -64,11 +66,13 @@ struct Keyboard {
 // producer's Release store of `tail` that publishes it, and to the consumer from there on;
 // each side Acquire-loads the other's index before touching one. The consumer is itself
 // interrupted by the producer, which is fine: the indexes are atomics and the producer
-// never touches what the consumer is reading.
+// never touches what the consumer is reading. The one thing the loop changes for the
+// decoder, the layout (`set_layout`), is an atomic index the decoder loads for each scancode;
+// no write ever reaches the decoder from the loop.
 unsafe impl Sync for Keyboard {}
 
 static KEYBOARD: Keyboard = Keyboard {
-    decoder: UnsafeCell::new(Decoder::new(&US_QWERTY)),
+    decoder: UnsafeCell::new(Decoder::following_active()),
     keys: KeyQueue::new(),
 };
 
@@ -130,6 +134,18 @@ fn feed(byte: u8) {
     if let Some(key) = decoder.feed(byte) {
         KEYBOARD.keys.push(key);
     }
+}
+
+/// Makes the layout called `name` (`us` or `fr`) the one the decoder types through, from the
+/// next scancode on, and returns `false` for any other name. Only an atomic index changes:
+/// the IRQ1 context loads it for each scancode and the decoder is never written from here.
+pub fn set_layout(name: &str) -> bool {
+    layout::set_active(name)
+}
+
+/// The short name (`us` or `fr`) of the layout the keyboard types through now.
+pub fn layout_name() -> &'static str {
+    layout::active().name
 }
 
 /// The oldest key the IRQ1 callback queued, or `None` if there is none. Never blocks.

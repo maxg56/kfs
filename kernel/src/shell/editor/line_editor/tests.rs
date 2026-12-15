@@ -112,3 +112,13 @@ fn replace_and_insert_put_the_cursor_after_the_new_text() {
     editor.insert("x ");
     assert_eq!((editor.as_str(), editor.cursor()), ("x gdt 1", 2));
 }
+
+#[test_case]
+fn characters_outside_printable_ascii_are_ignored() {
+    let mut editor = LineEditor::new();
+    type_keys(&mut editor, "a");
+    for c in ['é', 'à', 'ç', 'ù', '²', 'µ', '§', '€', '\u{7f}'] {
+        assert_eq!(editor.key(Key::Char(c)), Edit::Ignored);
+    }
+    assert_eq!(editor.as_str(), "a");
+}

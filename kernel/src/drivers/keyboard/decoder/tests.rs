@@ -1,5 +1,5 @@
 use super::*;
-use crate::drivers::keyboard::US_QWERTY;
+use crate::drivers::keyboard::{FR_AZERTY, US_QWERTY};
 
 fn feed_all(scancodes: &[u8]) -> [Option<Key>; 8] {
     let mut decoder = Decoder::new(&US_QWERTY);
@@ -120,4 +120,64 @@ fn keypad_codes_without_the_prefix_produce_nothing() {
 fn tab_translates_on_press_only() {
     let keys = feed_all(&[0x0F, 0x8F]);
     assert_eq!(keys[..2], [Some(Key::Tab), None]);
+}
+
+fn feed_azerty(scancodes: &[u8]) -> [Option<Key>; 8] {
+    let mut decoder = Decoder::new(&FR_AZERTY);
+    let mut keys = [None; 8];
+    for (key, &scancode) in keys.iter_mut().zip(scancodes) {
+        *key = decoder.feed(scancode);
+    }
+    keys
+}
+
+#[test_case]
+fn altgr_with_zero_gives_an_at_sign_in_azerty() {
+    // E0 38 down, 0, E0 B8 up, 0
+    let keys = feed_azerty(&[0xE0, 0x38, 0x0B, 0xE0, 0xB8, 0x0B]);
+    assert_eq!(keys[2], Some(Key::Char('@')));
+    assert_eq!(keys[5], Some(Key::Char('à')));
+    assert_eq!(keys[1], None);
+    assert_eq!(keys[4], None);
+}
+
+#[test_case]
+fn left_alt_is_not_altgr() {
+    let keys = feed_azerty(&[0x38, 0x0B, 0xB8, 0x0B]);
+    assert_eq!(keys[1], Some(Key::Char('à')));
+    assert_eq!(keys[3], Some(Key::Char('à')));
+}
+
+#[test_case]
+fn altgr_with_a_key_that_has_no_altgr_character_gives_nothing() {
+    let keys = feed_azerty(&[0xE0, 0x38, 0x10, 0x1C, 0xE0, 0xB8, 0x10]);
+    assert_eq!(keys[2], None);
+    assert_eq!(keys[3], Some(Key::Enter));
+    assert_eq!(keys[6], Some(Key::Char('a')));
+}
+
+#[test_case]
+fn a_fake_shift_and_the_extended_keys_work_around_altgr() {
+    // AltGr held: the fake shift of a Delete changes nothing, Left still moves, 0 is still @.
+    let keys = feed_azerty(&[0xE0, 0x38, 0xE0, 0x2A, 0xE0, 0x4B, 0x0B]);
+    assert_eq!(keys[3], None);
+    assert_eq!(keys[5], Some(Key::Left));
+    assert_eq!(keys[6], Some(Key::Char('@')));
+}
+
+#[test_case]
+fn the_102nd_key_and_shift_in_azerty() {
+    // < , Shift down, >, Shift up, then the digit row: 1 is & plain and 1 with Shift
+    let keys = feed_azerty(&[0x56, 0x2A, 0x56, 0xAA, 0x02, 0x2A, 0x02]);
+    assert_eq!(keys[0], Some(Key::Char('<')));
+    assert_eq!(keys[2], Some(Key::Char('>')));
+    assert_eq!(keys[4], Some(Key::Char('&')));
+    assert_eq!(keys[6], Some(Key::Char('1')));
+}
+
+#[test_case]
+fn altgr_types_nothing_in_us_qwerty() {
+    let keys = feed_all(&[0xE0, 0x38, 0x0B, 0xE0, 0xB8, 0x0B]);
+    assert_eq!(keys[2], None);
+    assert_eq!(keys[5], Some(Key::Char('0')));
 }

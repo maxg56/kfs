@@ -1,4 +1,5 @@
 mod debug;
+mod layout;
 mod memory;
 mod system;
 
@@ -40,6 +41,12 @@ static COMMANDS: &[Command] = &[
         usage: "<fg> [bg]",
         help: "set the colours of what follows: 0-15 or a name like light-grey",
         run: system::color,
+    },
+    Command {
+        name: "layout",
+        usage: "[us|fr]",
+        help: "show the keyboard layout, or switch to us (QWERTY) or fr (AZERTY)",
+        run: layout::layout,
     },
     Command {
         name: "read",
