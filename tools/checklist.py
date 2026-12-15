@@ -236,8 +236,8 @@ def steps(m):
     yield "read-history", '"kfs> read" on the last row: the history holds the command, not what was read'
     m.keys("ret", "ret")
     yield "read-empty", 'a second "read> ", then "you typed: " with nothing after it, then "kfs> "'
-    m.type("signal in 100 1"); m.keys("ret"); m.type("read"); m.keys("ret"); m.type("ab")  # waiting in `read` when it comes
-    time.sleep(2)
+    m.type("signal in 200 1"); m.keys("ret"); m.type("read"); m.keys("ret"); m.type("ab")  # waiting in `read` when it comes
+    time.sleep(2.5)
     yield "read-signal", ('"kfs> read", "read> ab" (left where it was), then "signal received: User(1)" and "read> ab" '
                           'again below it, the cursor after it: no "kfs> " meanwhile')
     m.keys("ret")

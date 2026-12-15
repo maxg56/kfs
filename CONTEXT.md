@@ -49,7 +49,7 @@ One interrupt of the PIT on IRQ0, 100 a second (`pit::HZ`); `pit::ticks()` count
 _Avoid_: Timer interrupt, jiffy, clock cycle
 
 **Signal**:
-A numbered event (0-31: `Tick`, `Key`, then `User(0)` to `User(29)`) that any code raises with `signal::raise`, an Interrupt handler included, and that the Kernel delivers later, outside the interrupt, to the callback registered for it (`signal::register`), from the `kmain` loop. Raising only sets a bit, so a Signal raised twice before the delivery is delivered once. As opposed to an Interrupt handler, which runs inside the interrupt, on the interrupted code's stack, and may take no lock and print nothing: a Signal's callback runs with interrupts on and may do both. The recipient is the Kernel, there are no processes.
+A numbered event (0-31: `Tick`, `Key`, then `User(0)` to `User(29)`) that any code raises with `signal::raise`, an Interrupt handler included, and that the Kernel delivers later, outside the interrupt, to the callback registered for it (`signal::register`), from the `kmain` loop. Raising only sets a bit, so a Signal raised twice before the delivery is delivered once. As opposed to an Interrupt handler, which runs inside the interrupt, on the interrupted code's stack, and may take no lock and print nothing: a Signal's callback runs with interrupts on and may do both. The recipient is the Kernel, there are no processes. A Signal can be scheduled (`signal::schedule`, `schedule_every`, `cancel`): a **timer** of the fixed table of 16 raises it after a number of Ticks, once or periodically; the IRQ0 callback checks them on each Tick.
 _Avoid_: Event, message, Unix signal
 
 **Syscall**:
