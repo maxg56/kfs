@@ -44,6 +44,10 @@ _Avoid_: Hardware interrupt, interrupt (alone)
 The callback the Kernel registers for an IRQ (`interrupts::register`), a function that takes the interrupt's frame and runs when the IRQ fires. It takes no lock and prints nothing; whatever it has to hand over goes through a lock-free queue. As opposed to the IDT's stubs, which call it.
 _Avoid_: ISR, IRQ handler, hook
 
+**Tick**:
+One interrupt of the PIT on IRQ0, 100 a second (`pit::HZ`); `pit::ticks()` counts them since boot. It is the Kernel's only clock: durations are in Ticks, and nothing here reads real time.
+_Avoid_: Timer interrupt, jiffy, clock cycle
+
 **EOI**:
 End Of Interrupt: the command the Kernel writes to the PIC (to the slave first for IRQs 8-15, then to the master) when it is done with an IRQ, so the PIC can raise the next one on that line.
 _Avoid_: Acknowledge, ack
