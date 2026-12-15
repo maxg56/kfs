@@ -84,12 +84,16 @@ def registers_are_zero(m, what):
 
 def interrupts_are_on(m):
     """The expectation of the step that checks EFLAGS.IF over the monitor, failing the run if it is clear."""
-    found = re.search(r"\bEFL=([0-9a-f]{8})", m.query("info registers"))
+    regs = m.query("info registers")
+    found = re.search(r"\bEFL=([0-9a-f]{8})", regs)
     if not found:
         sys.exit("checklist: no EFLAGS in the monitor's reply")
     if not int(found.group(1), 16) & 1 << 9:
         sys.exit(f"checklist: EFLAGS.IF is clear at the prompt (EFL={found.group(1)})")
-    return "at the prompt, `info registers` shows EFLAGS.IF set (checked: ok); the screen is as before, and the keys that follow still reach the Shell"
+    # The kmain loop waits with `hlt` for IRQ1, so an idle Kernel is halted, not polling.
+    if "HLT=1" not in regs:
+        sys.exit("checklist: the CPU is not halted at the prompt: the kmain loop should wait with hlt")
+    return "at the prompt, `info registers` shows EFLAGS.IF set and the CPU halted, HLT=1 (checked: ok); the screen is as before, and the keys that follow still reach the Shell"
 
 
 def steps(m):

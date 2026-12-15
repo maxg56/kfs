@@ -37,7 +37,7 @@ The two cascaded 8259 Programmable Interrupt Controllers that turn the devices' 
 _Avoid_: Interrupt controller (alone), 8259
 
 **IRQ**:
-An interrupt a device raises through the PIC, numbered 0-15 (IRQ1 is the keyboard); IRQ n arrives on vector 32 + n. As opposed to an Exception, raised by the CPU itself.
+An interrupt a device raises through the PIC, numbered 0-15 (IRQ1 is the keyboard, whose callback queues the keys the `kmain` loop then takes); IRQ n arrives on vector 32 + n. As opposed to an Exception, raised by the CPU itself.
 _Avoid_: Hardware interrupt, interrupt (alone)
 
 **Interrupt handler**:
