@@ -142,7 +142,7 @@ def steps(m):
                   '"kfs> deux" again, the pending line kept')
     m.keys("f3"); m.type("help"); m.keys("ret")
     yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, echo, '
-                   'color, reboot, halt, stack, gdt, panic, mem, page, heap, dump), then "kfs> "')
+                   'color, reboot, halt, stack, gdt, idt, irq, int, panic, mem, page, heap, dump), then "kfs> "')
     m.type("clear"); m.keys("ret")
     yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
     m.type("stack"); m.keys("ret")
@@ -157,6 +157,23 @@ def steps(m):
     m.type("gdt 4"); m.keys("ret")
     yield "gdt-4", ('"kfs> gdt 4", "GDTR base=0x00000800 limit=0x0037", then only '
                     '"4 0x23 base=0x00000000 limit=0xfffff G=4K DPL=3 code r-x"; then "kfs> "')
+    m.type("idt"); m.keys("ret")
+    yield "idt", ('"kfs> idt", then "IDTR base=0xc0... limit=0x07ff" and one line per present gate, at most 17: '
+                  '"0 #DE 0xc0... interrupt_stub_0+0x0 sel=0x08 interrupt DPL=0", the Exceptions by mnemonic '
+                  '("#PF", "#GP"...; `idt 14` gives "#PF page fault"); then "... N more gates" (the IRQs and the syscalls '
+                  'among them) and "N absent gates"; then "kfs> "')
+    m.type("idt 33"); m.keys("ret")
+    yield "idt-33", ('"kfs> idt 33", the IDTR line, then only "33 IRQ1 0xc0... ... sel=0x08 interrupt DPL=0"; '
+                     'then "kfs> "')
+    m.type("irq"); m.keys("ret")
+    yield "irq", ('"kfs> irq", then 16 lines: IRQ0 (the PIT) and IRQ1 (the keyboard) "unmasked callback=yes" with a '
+                  'count above 0, IRQ2 (the cascade) "unmasked callback=no count=0", every other IRQ '
+                  '"masked callback=no count=0"; then "kfs> "')
+    m.type("idt 0x80"); m.keys("ret")
+    yield "idt-syscall", ('"kfs> idt 0x80", the IDTR line, then only "128 syscall 0xc0... interrupt_stub_syscall+0x0 '
+                          'sel=0x08 interrupt DPL=3"; then "kfs> "')
+    m.type("int 5"); m.keys("ret")
+    yield "int-usage", '"kfs> int 5", "usage: int <0|3|4|6|13>"; then "kfs> "'
     m.type("mem"); m.keys("ret")
     yield "mem", ('"kfs> mem", one line per Multiboot region "0x00000000-0x0009fc00 type 1 usable" (start, end, type), '
                   'the ones of type 2 "reserved"; then "Frames: N total, N used, N free"; then "kfs> "')
@@ -201,6 +218,9 @@ def steps(m):
     m.type("panic warn"); m.keys("ret")
     yield "panic-warn", ('under the banner, "kfs> panic warn", then "kernel error: requested from the Shell" in '
                          'yellow, then "kfs> " in light grey')
+    m.type("int 3"); m.keys("ret")
+    yield "int-3", ('"kfs> int 3", then "kernel error: #BP breakpoint at 0xc0..." in yellow, then "kfs> " in '
+                    'light grey: the Shell carried on')
     m.type("panic"); m.keys("ret"); m.type("x")
     yield "panic", ('"kfs> panic", then "kernel panic: requested from the Shell at src/shell/commands/debug/mod.rs:..." '
                     'in red; three light grey rows "EAX=... EBX=... ECX=... EDX=... ESI=... EDI=...", '
@@ -208,6 +228,11 @@ def steps(m):
                     'CR0 odd: protected mode); then "#0 ret=0x... ebp=0x... name+0x..." lines, EBPs increasing, the first ones "__rustc::rust_begin_unwind", "core::panicking::panic_fmt", "kernel::shell::commands::debug::panic"; nothing after: the '
                     '"x" typed next never shows')
     yield "panic-registers", registers_are_zero(m, "panic")
+    m.send("system_reset"); time.sleep(3)
+    m.type("int 0"); m.keys("ret"); m.type("x")
+    yield "int-0", ('"kfs> int 0", then "kernel panic: #DE divide error" in red; the registers (EIP a real address, '
+                    'in the Shell\'s `int` code), then "#0 ret=0x... ebp=0x... name+0x..." lines; nothing after: the '
+                    '"x" typed next never shows')
 
 
 def main():
