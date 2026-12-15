@@ -32,7 +32,11 @@ fn the_exceptions_and_the_irqs_have_gates_to_their_stubs() {
     for (gate, &stub) in idt.iter().zip(stubs::addresses()) {
         assert_eq!(*gate, Gate::new(stub, KERNEL_CODE, INTERRUPT_GATE));
     }
-    assert!(idt[VECTORS..].iter().all(|&gate| gate == Gate::ABSENT));
+    assert!(
+        (VECTORS..GATES)
+            .filter(|&vector| vector != SYSCALL_VECTOR)
+            .all(|vector| idt[vector] == Gate::ABSENT)
+    );
 }
 
 #[test_case]
@@ -128,4 +132,20 @@ fn int3_is_a_kernel_error_and_resumes_with_the_registers_kept() {
             .starts_with(expected.as_str().as_bytes())
     );
     assert_eq!(line[0].color, terminal::ERROR_COLOR);
+}
+
+#[test_case]
+fn the_syscall_gate_is_a_0xee_kernel_code_gate_and_the_vectors_between_stay_absent() {
+    let base = sidt().base as *const u64;
+    // SAFETY: the IDTR points at the 256-gate table, and the vector is inside it.
+    let raw = unsafe { base.add(SYSCALL_VECTOR).read_volatile() };
+    assert_eq!(raw >> 40 & 0xFF, 0xEE);
+    assert_eq!(raw >> 45 & 3, 3, "DPL");
+    assert_eq!(raw >> 16 & 0xFFFF, KERNEL_CODE as u64);
+    assert_eq!((raw & 0xFFFF | raw >> 48 << 16) as u32, stubs::syscall());
+    let idt = IDT.lock();
+    assert_eq!(
+        idt[SYSCALL_VECTOR],
+        Gate::new(stubs::syscall(), KERNEL_CODE, SYSCALL_GATE)
+    );
 }

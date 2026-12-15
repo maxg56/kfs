@@ -25,6 +25,7 @@ mod signal;
 mod stack;
 mod symbols;
 mod sync;
+mod syscall;
 mod terminal;
 #[cfg(test)]
 mod testing;
@@ -78,6 +79,8 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
         }
         // After the keys, which may raise Signals; before the wait, which a pending one skips.
         signal::deliver();
+        // Last: a command or a Signal's callback may have called `write`.
+        syscall::drain();
         arch::x86::wait_for_interrupt_unless(work_pending);
     }
 }
@@ -85,7 +88,7 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
 /// Whether the `kmain` loop still has something to do: it runs with interrupts off, right
 /// before the loop would sleep, so whatever an interrupt left for the loop must show here.
 fn work_pending() -> bool {
-    drivers::keyboard::has_key() || signal::pending()
+    drivers::keyboard::has_key() || signal::pending() || syscall::output_pending()
 }
 
 fn refuse(reason: &str) -> ! {

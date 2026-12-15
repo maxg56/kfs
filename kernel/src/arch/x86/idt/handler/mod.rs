@@ -1,13 +1,14 @@
-//! The Rust side of the interrupt stubs: an IRQ goes to the `interrupts` callbacks; an
-//! Exception is a Kernel panic, a Kernel error for `int3`.
+//! The Rust side of the interrupt stubs: an IRQ goes to the `interrupts` callbacks, `int 0x80`
+//! to the `syscall` dispatcher; an Exception is a Kernel panic, a Kernel error for `int3`.
 
 use core::fmt;
 
-use super::{EXCEPTIONS, VECTORS};
+use super::{EXCEPTIONS, SYSCALL_VECTOR, VECTORS};
 use crate::arch::x86::{self, Registers};
 use crate::interrupts;
 use crate::kernel_error;
 use crate::panic::{self, Context};
+use crate::syscall;
 
 const BREAKPOINT: u32 = 3;
 const PAGE_FAULT: u32 = 14;
@@ -53,7 +54,7 @@ const NAMES: [&str; EXCEPTIONS] = [
 pub struct InterruptFrame {
     /// The general registers as they were when the interrupt hit.
     pub regs: Registers,
-    /// The vector: 0-31 an Exception, 32-47 an IRQ.
+    /// The vector: 0-31 an Exception, 32-47 an IRQ, 0x80 a syscall.
     pub vector: u32,
     /// The CPU's, or 0 for an Exception without one and for every IRQ.
     pub error_code: u32,
@@ -66,12 +67,16 @@ pub struct InterruptFrame {
     pub eflags: u32,
 }
 
-/// Called by the common stub with the InterruptFrame it saved; returns for an IRQ and `int3` only.
+/// Called by the common stub with the InterruptFrame it saved; returns for an IRQ, a syscall and `int3` only.
 #[unsafe(no_mangle)]
 extern "C" fn interrupt_handler(frame: &mut InterruptFrame) {
     let vector = frame.vector as usize;
     if (EXCEPTIONS..VECTORS).contains(&vector) {
         interrupts::dispatch((vector - EXCEPTIONS) as u8, frame);
+        return;
+    }
+    if vector == SYSCALL_VECTOR {
+        syscall::dispatch(frame);
         return;
     }
     if frame.vector == BREAKPOINT {

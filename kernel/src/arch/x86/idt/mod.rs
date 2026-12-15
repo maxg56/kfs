@@ -1,13 +1,17 @@
 //! The Kernel's IDT: the 32 CPU Exceptions, each turned into a Kernel panic (a Kernel
 //! error for `int3`), then the 16 IRQs, each handed to the `interrupts` callbacks
-//! (ADR 0010).
+//! (ADR 0010), and the syscall gate `0x80` (ADR 0015).
 
+#[cfg(test)]
+mod call;
 mod handler;
 #[cfg(test)]
 mod raise;
 mod slot;
 mod stubs;
 
+#[cfg(test)]
+pub use call::int80;
 pub use handler::InterruptFrame;
 #[cfg(test)]
 pub use raise::raise_irq;
@@ -31,6 +35,10 @@ const _: () = assert!(EXCEPTIONS == pic::MASTER_OFFSET as usize);
 /// Gate attributes: P(7) DPL(6-5) 0(4) type(3-0).
 /// 1000_1110: present, ring 0, 32-bit interrupt gate (IF cleared on entry).
 const INTERRUPT_GATE: u8 = 0x8E;
+/// The syscall gate: 1110_1110, the same but DPL 3, so ring 3 can `int` it (ADR 0015).
+const SYSCALL_GATE: u8 = 0xEE;
+/// The vector of `int 0x80`, the syscalls.
+const SYSCALL_VECTOR: usize = 0x80;
 
 /// One 8-byte gate descriptor, in the layout the CPU reads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,12 +73,13 @@ pub struct Idtr {
     pub base: u32,
 }
 
-/// Points the Exception and IRQ gates at their stubs and loads the table. Interrupts stay off.
+/// Points the Exception, IRQ and syscall gates at their stubs and loads the table. Interrupts stay off.
 pub fn init() {
     let mut idt = IDT.lock();
     for (gate, &stub) in idt.iter_mut().zip(stubs::addresses()) {
         *gate = Gate::new(stub, KERNEL_CODE, INTERRUPT_GATE);
     }
+    idt[SYSCALL_VECTOR] = Gate::new(stubs::syscall(), KERNEL_CODE, SYSCALL_GATE);
     let idtr = Idtr {
         limit: (size_of_val(&*idt) - 1) as u16,
         base: idt.as_ptr() as u32,

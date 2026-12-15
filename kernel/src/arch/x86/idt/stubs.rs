@@ -8,12 +8,19 @@ use super::VECTORS;
 unsafe extern "C" {
     // Below: the address of each vector's stub, in vector order.
     static interrupt_stubs: [u32; VECTORS];
+    // Below: the stub of vector 0x80, which is not in the table above.
+    fn interrupt_stub_syscall();
 }
 
 /// The address of each stub, by vector: the Exceptions' (0-31), then the IRQs' (32-47).
 pub fn addresses() -> &'static [u32; VECTORS] {
     // SAFETY: the table below is read-only data of exactly `VECTORS` words.
     unsafe { &interrupt_stubs }
+}
+
+/// The address of the syscall gate's stub (vector `0x80`).
+pub fn syscall() -> u32 {
+    interrupt_stub_syscall as *const () as usize as u32
 }
 
 global_asm!(
@@ -39,6 +46,12 @@ global_asm!(
     ".long 2b",
     ".popsection",
     ".endr",
+    // Vector 0x80 (`int 0x80`): same shape, a 0 for the error code the CPU does not push.
+    ".global interrupt_stub_syscall",
+    "interrupt_stub_syscall:",
+    "push 0",
+    "push 0x80",
+    "jmp interrupt_common",
     "",
     // The stack holds, lowest address first: vector, error code, EIP, CS, EFLAGS.
     "interrupt_common:",
