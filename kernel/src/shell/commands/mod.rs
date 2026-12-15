@@ -42,6 +42,12 @@ static COMMANDS: &[Command] = &[
         run: system::color,
     },
     Command {
+        name: "read",
+        usage: "",
+        help: "read a line, then print it back",
+        run: system::read,
+    },
+    Command {
         name: "reboot",
         usage: "",
         help: "restart the machine",

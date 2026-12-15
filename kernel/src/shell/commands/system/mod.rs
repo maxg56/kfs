@@ -3,6 +3,8 @@ use core::fmt;
 use super::{Usage, no_args};
 use crate::arch::x86;
 use crate::drivers::vga::{Color, ColorCode};
+use crate::input::get_line;
+use crate::shell::editor::LINE_MAX;
 use crate::shell::parse::parse_number;
 use crate::terminal;
 
@@ -51,6 +53,26 @@ pub fn color(args: &str, _: &mut dyn fmt::Write) -> Result<(), Usage> {
 
 fn parse_color(word: &str) -> Option<Color> {
     Color::from_name(word).or_else(|| parse_number(word).and_then(Color::from_index))
+}
+
+/// Prompts with `read> `, waits for a line with [`get_line`] and prints it back.
+///
+/// # Errors
+///
+/// [`Usage`] if `args` is not empty.
+pub fn read(args: &str, out: &mut dyn fmt::Write) -> Result<(), Usage> {
+    no_args(args)?;
+    print_line(out, |buf| get_line("read> ", buf));
+    Ok(())
+}
+
+/// Prints `you typed: ` and the line `read_line` fills in; the part of [`read`] that needs
+/// no keyboard.
+fn print_line(out: &mut dyn fmt::Write, read_line: impl FnOnce(&mut [u8]) -> usize) {
+    let mut buf = [0; LINE_MAX];
+    let len = read_line(&mut buf).min(LINE_MAX);
+    let line = core::str::from_utf8(&buf[..len]).unwrap_or_default();
+    let _ = writeln!(out, "you typed: {line}");
 }
 
 /// Restarts the machine through the 8042 reset line.

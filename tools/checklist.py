@@ -142,7 +142,7 @@ def steps(m):
                   '"kfs> deux" again, the pending line kept')
     m.keys("f3"); m.type("help"); m.keys("ret")
     yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, echo, '
-                   'color, reboot, halt, stack, gdt, idt, irq, int, panic, mem, page, heap, dump), then "kfs> "')
+                   'color, read, reboot, halt, stack, gdt, idt, irq, int, panic, mem, page, heap, dump), then "kfs> "')
     m.type("clear"); m.keys("ret")
     yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
     m.type("stack"); m.keys("ret")
@@ -195,6 +195,23 @@ def steps(m):
     yield "dump-usage", '"kfs> dump", "usage: dump <addr> [len]"; then "kfs> "'
     m.type("echo a  b"); m.keys("ret")
     yield "echo", '"kfs> echo a  b" (two spaces), then "a b" (one space); then "kfs> "'
+    m.type("read"); m.keys("ret"); m.type("abx"); m.keys("backspace"); m.type("c"); m.keys("left", "left"); m.type("Z")
+    yield "read-typing", ('Terminal 3: "kfs> read" then, on the next row, "read> aZbc" with the cursor under the "b": '
+                          'the line is edited as in the Shell, and the Shell\'s own prompt is not shown meanwhile')
+    m.keys("f2"); m.type("zz")
+    yield "read-away", ('Terminal 2: "kfs> deux" as before, nothing of "read> " or "zz": the line being read '
+                        'is not drawn over another Terminal\'s input')
+    m.keys("f3")
+    yield "read-back", 'Terminal 3: "read> aZbc" again, the cursor under the "b"'
+    m.keys("f12")
+    yield "read-f12", ('the stack dump and trace under "read> aZbc", then "read> aZbc" again on a fresh last row, '
+                       'the cursor under the "b"')
+    m.keys("ret")
+    yield "read-line", '"you typed: aZbc" under the last "read> aZbc", then "kfs> " with the cursor after it'
+    m.keys("up")
+    yield "read-history", '"kfs> read" on the last row: the history holds the command, not what was read'
+    m.keys("ret", "ret")
+    yield "read-empty", 'a second "read> ", then "you typed: " with nothing after it, then "kfs> "'
     m.type("color yellow blue"); m.keys("ret"); m.type("echo hi"); m.keys("ret")
     yield "color", ('"kfs> color yellow blue" in light grey on black; then "kfs> echo hi", "hi" and "kfs> " in '
                     'yellow on blue, each row blue to its end (the input row is rewritten in the new colours)')

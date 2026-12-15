@@ -156,6 +156,10 @@ _Avoid_: Warning, non-fatal panic, soft panic
 The Kernel's debug command interpreter: it reads a line typed after the `kfs> ` prompt on the Active Terminal, runs the built-in command it names and writes the result back; each Terminal has its own pending line. Distinct from the Terminal itself.
 _Avoid_: Terminal, console, prompt
 
+**get_line**:
+The Kernel's blocking line read, used by the `read` command: it shows a prompt on the Terminal that was Active, waits for keys (still delivering Signals) and returns the line on Enter. Not the Shell, which reads its commands from the `kmain` loop.
+_Avoid_: scanf, input()
+
 **Command history**:
 The last lines a Terminal's Shell ran, recalled with Up and Down. Not the Scrollback, which keeps output.
 _Avoid_: History (alone), log

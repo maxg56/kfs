@@ -69,3 +69,23 @@ fn color_refuses_unknown_colours_and_extra_arguments() {
     crate::kprintln!("x");
     assert_eq!(terminal::last_printed_line()[0].color, ColorCode::DEFAULT);
 }
+
+#[test_case]
+fn read_prints_back_the_line_it_got() {
+    let mut out = Buffer::<64>::default();
+    print_line(&mut out, |buf| {
+        buf[..2].copy_from_slice(b"ac");
+        2
+    });
+    assert_eq!(out.as_str(), "you typed: ac\n");
+    let mut out = Buffer::<64>::default();
+    print_line(&mut out, |_| 0);
+    assert_eq!(out.as_str(), "you typed: \n");
+}
+
+#[test_case]
+fn read_takes_no_argument() {
+    let mut out = Buffer::<64>::default();
+    super::super::run("read now", &mut out);
+    assert_eq!(out.as_str(), "usage: read\n");
+}
