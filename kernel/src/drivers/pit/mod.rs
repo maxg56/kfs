@@ -40,7 +40,6 @@ fn divisor(hz: u32) -> u16 {
 }
 
 /// The Tick count so far: it wraps after 2^32 Ticks (about 497 days at 100 Hz).
-#[cfg_attr(not(test), allow(dead_code))] // the scheduled Signals (KFS-4) read it
 pub fn ticks() -> u32 {
     TICKS.load(Ordering::Relaxed)
 }
@@ -63,12 +62,13 @@ pub fn init() {
 /// IRQ0's callback: counts the Tick, then runs the Signal hook. No lock, no print.
 fn on_irq(_: &mut InterruptFrame) {
     TICKS.fetch_add(1, Ordering::Relaxed);
-    on_tick();
+    on_tick(TICKS.load(Ordering::Relaxed));
 }
 
-/// Where the scheduled Signals come due on each Tick; empty until they exist. Runs inside
-/// the interrupt, so it follows the same lock rule.
-fn on_tick() {
+/// Raises the scheduled Signals due at Tick `now`. Runs inside the interrupt, so it follows
+/// the same lock rule.
+fn on_tick(now: u32) {
+    crate::signal::fire_due(now);
     #[cfg(test)]
     HOOK_CALLS.fetch_add(1, Ordering::Relaxed);
 }

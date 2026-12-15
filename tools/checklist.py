@@ -142,7 +142,7 @@ def steps(m):
                   '"kfs> deux" again, the pending line kept')
     m.keys("f3"); m.type("help"); m.keys("ret")
     yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, echo, '
-                   'color, layout, read, reboot, halt, stack, gdt, idt, irq, int, panic, mem, page, heap, dump), then "kfs> "')
+                   'color, layout, read, reboot, halt, stack, gdt, idt, irq, int, signal, panic, mem, page, heap, dump), then "kfs> "')
     m.type("clear"); m.keys("ret")
     yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
     m.type("stack"); m.keys("ret")
@@ -174,6 +174,12 @@ def steps(m):
                           'sel=0x08 interrupt DPL=3"; then "kfs> "')
     m.type("int 5"); m.keys("ret")
     yield "int-usage", '"kfs> int 5", "usage: int <0|3|4|6|13>"; then "kfs> "'
+    m.type("signal in 100 1"); m.keys("ret"); m.type("ec")  # typed before the Signal comes, 1 s later
+    time.sleep(1.5)
+    yield "signal-in", ('"kfs> signal in 100 1", "User(1) in 100 Ticks", then "kfs> ec" (the half-typed line, left where it was), '
+                        'then, about a second after Enter, "signal received: User(1)" on a line of its own and '
+                        '"kfs> ec" again below it, the cursor after "ec": the line being typed is kept')
+    m.keys("backspace", "backspace")
     m.type("mem"); m.keys("ret")
     yield "mem", ('"kfs> mem", one line per Multiboot region "0x00000000-0x0009fc00 type 1 usable" (start, end, type), '
                   'the ones of type 2 "reserved"; then "Frames: N total, N used, N free"; then "kfs> "')
@@ -230,6 +236,12 @@ def steps(m):
     yield "read-history", '"kfs> read" on the last row: the history holds the command, not what was read'
     m.keys("ret", "ret")
     yield "read-empty", 'a second "read> ", then "you typed: " with nothing after it, then "kfs> "'
+    m.type("signal in 100 1"); m.keys("ret"); m.type("read"); m.keys("ret"); m.type("ab")  # waiting in `read` when it comes
+    time.sleep(2)
+    yield "read-signal", ('"kfs> read", "read> ab" (left where it was), then "signal received: User(1)" and "read> ab" '
+                          'again below it, the cursor after it: no "kfs> " meanwhile')
+    m.keys("ret")
+    yield "read-signal-line", '"you typed: ab" under the second "read> ab"; then "kfs> "'
     m.type("color yellow blue"); m.keys("ret"); m.type("echo hi"); m.keys("ret")
     yield "color", ('"kfs> color yellow blue" in light grey on black; then "kfs> echo hi", "hi" and "kfs> " in '
                     'yellow on blue, each row blue to its end (the input row is rewritten in the new colours)')

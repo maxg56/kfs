@@ -24,7 +24,9 @@ const PROMPT_MAX: usize = 40;
 ///
 /// While it waits it does what the `kmain` loop does (`input::idle`): the Signals are
 /// delivered, the `write` output is drained, and the CPU sleeps with the race-free check.
-/// A callback that prints lands at the cursor, over the line; the next key redraws it.
+/// After the `signal` command's callback prints, the prompt and the line are drawn again below
+/// its message, as after F12; if another Terminal is active then, the message shows there and
+/// nothing is redrawn. Output from any other callback lands at the cursor, over the line.
 ///
 /// F1-F4 switch the Active Terminal and F12 dumps the stack, as in `dispatch`. The line
 /// belongs to the Terminal that was active at the call: while another is active the line
@@ -39,16 +41,17 @@ const PROMPT_MAX: usize = 40;
 /// loop's own `next_key`, nor from a Signal callback, which `idle` runs and could so call
 /// `get_line` inside `get_line`. No lock is held while it waits or prints.
 pub fn get_line(prompt: &str, buf: &mut [u8]) -> usize {
-    read_line(prompt, buf, keyboard::next_key, idle)
+    read_line(prompt, buf, keyboard::next_key, |redraw| idle(redraw))
 }
 
 /// [`get_line`] with its keys from `next_key` and its waiting done by `idle`, which is
-/// called each time `next_key` gives `None`, before the next try.
+/// called each time `next_key` gives `None`, before the next try, with what redraws the line
+/// after a message covered it.
 pub(super) fn read_line(
     prompt: &str,
     buf: &mut [u8],
     mut next_key: impl FnMut() -> Option<Key>,
-    mut idle: impl FnMut(),
+    mut idle: impl FnMut(&dyn Fn()),
 ) -> usize {
     let mut shown = [0u8; PROMPT_MAX];
     let mut shown_len = 0;
@@ -65,12 +68,14 @@ pub(super) fn read_line(
     let origin = terminal::active();
     let mut editor = LineEditor::new();
 
-    terminal::fresh_line(); // the input is rewritten from the prompt's end
-    let _ = Writer.write_str(prompt);
-    show(&editor, prompt);
+    redraw(&editor, prompt);
     loop {
         let Some(key) = next_key() else {
-            idle();
+            idle(&|| {
+                if terminal::active() == origin {
+                    redraw(&editor, prompt);
+                }
+            });
             continue;
         };
         match key {
@@ -78,14 +83,13 @@ pub(super) fn read_line(
                 if n == 12 {
                     dump_stack();
                     if terminal::active() == origin {
-                        terminal::fresh_line();
-                        let _ = Writer.write_str(prompt);
+                        redraw(&editor, prompt);
                     }
                 } else {
                     terminal::echo(key);
-                }
-                if terminal::active() == origin {
-                    show(&editor, prompt);
+                    if terminal::active() == origin {
+                        show(&editor, prompt);
+                    }
                 }
             }
             _ if terminal::active() != origin => {}
@@ -109,6 +113,13 @@ pub(super) fn read_line(
             _ => {}
         }
     }
+}
+
+/// Draws the prompt and the line on a fresh line.
+fn redraw(editor: &LineEditor, prompt: &str) {
+    terminal::fresh_line(); // the input is rewritten from the prompt's end
+    let _ = Writer.write_str(prompt);
+    show(editor, prompt);
 }
 
 fn show(editor: &LineEditor, prompt: &str) {

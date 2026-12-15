@@ -10,7 +10,7 @@ use core::fmt::Write as _;
 
 use crate::drivers::keyboard::Key;
 use crate::terminal::{self, Writer};
-use commands::run;
+pub use commands::{run, signal_printed};
 use completion::{complete, list};
 use editor::{Edit, History, LineEditor};
 

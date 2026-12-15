@@ -25,7 +25,7 @@ fn run(
                     .expect("get_line asked for more keys than the test gave"),
             )
         },
-        || panic!("get_line waited although a key was available"),
+        |_| panic!("get_line waited although a key was available"),
     )
 }
 
@@ -144,7 +144,7 @@ fn waiting_calls_idle_until_a_key_comes() {
             calls += 1;
             [None, None, Some(Key::Char('z')), Some(Key::Enter)][calls - 1]
         },
-        || waits += 1,
+        |_| waits += 1,
     );
     assert_eq!((len, buf[0], waits), (1, b'z', 2));
 }
@@ -204,4 +204,63 @@ fn f12_dumps_then_redraws_the_prompt_and_the_line_below() {
     );
     assert!(seen, "no stack dump above the redrawn line");
     assert_eq!(&buf[..len], b"ab");
+}
+
+#[test_case]
+fn a_signal_message_while_waiting_redraws_the_prompt_and_the_line_below() {
+    use crate::input::catch_up;
+    use crate::input::tests::{before_cursor, raise_a_printing_signal};
+    terminal::echo(Key::Function(1));
+    let mut keys = [
+        Some(Key::Char('a')),
+        Some(Key::Char('b')),
+        Some(Key::Left),
+        None,
+    ]
+    .into_iter();
+    let mut buf = [0; 16];
+    let mut seen = alloc::string::String::new();
+    read_line(
+        "p> ",
+        &mut buf,
+        || keys.next().unwrap_or(Some(Key::Enter)),
+        |redraw| {
+            raise_a_printing_signal();
+            catch_up(redraw);
+            seen = before_cursor();
+            let (row, _) = hardware_cursor();
+            assert!(row_starts_with(row - 1, "signal received: User(1)"));
+            assert!(row_starts_with(row, "p> ab"), "the line is not back");
+        },
+    );
+    assert_eq!(seen, "p> a"); // the cursor is back under the "b"
+    assert_eq!(&buf[..2], b"ab");
+}
+
+#[test_case]
+fn a_signal_message_on_another_terminal_does_not_draw_the_line_there() {
+    use crate::input::catch_up;
+    use crate::input::tests::{before_cursor, raise_a_printing_signal};
+    terminal::echo(Key::Function(1));
+    let mut keys = [
+        Some(Key::Char('a')),
+        Some(Key::Function(2)),
+        None,
+        Some(Key::Function(1)),
+    ]
+    .into_iter();
+    let mut buf = [0; 16];
+    let mut seen = None;
+    let len = read_line(
+        "p> ",
+        &mut buf,
+        || keys.next().unwrap_or(Some(Key::Enter)),
+        |redraw| {
+            raise_a_printing_signal();
+            catch_up(redraw);
+            seen = Some(before_cursor());
+        },
+    );
+    assert_eq!(seen.as_deref(), Some(""));
+    assert_eq!(&buf[..len], b"a");
 }

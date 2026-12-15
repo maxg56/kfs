@@ -77,8 +77,9 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
         while let Some(key) = drivers::keyboard::next_key() {
             input::dispatch(&mut shell, key);
         }
-        // Signals, `write` output, then the wait; `get_line` does the same while it waits.
-        input::idle();
+        // Signals, `write` output, the Shell's line if a Signal's message covered it, then the
+        // wait; `get_line` does the same with its own line while it waits.
+        input::idle(|| shell.redraw());
     }
 }
 

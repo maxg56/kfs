@@ -1,6 +1,7 @@
 mod debug;
 mod layout;
 mod memory;
+mod signal;
 mod system;
 
 use core::fmt;
@@ -97,6 +98,12 @@ static COMMANDS: &[Command] = &[
         run: debug::int,
     },
     Command {
+        name: "signal",
+        usage: "list | raise <n> | in <ticks> <n>",
+        help: "list the timers, raise User(n) (n: 0-29) now or after some Ticks",
+        run: signal::signal,
+    },
+    Command {
         name: "panic",
         usage: "[warn]",
         help: "raise a Kernel panic, or with warn a Kernel error",
@@ -186,6 +193,11 @@ pub fn run(line: &str, out: &mut dyn fmt::Write) {
         },
         None => writeln!(out, "unknown command: {name}"),
     };
+}
+
+/// Whether the `signal` demo callback printed since the last call.
+pub fn signal_printed() -> bool {
+    signal::take_notice()
 }
 
 /// Names of all the commands, in the order `help` lists them: what Tab completes against.

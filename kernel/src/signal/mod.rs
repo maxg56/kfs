@@ -9,6 +9,13 @@
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
+mod timers;
+
+pub use timers::{MAX_DELAY, fire_due, list, schedule};
+// The periodic timers, `cancel` and `TimerId` are the interface; only the tests use them so far.
+#[allow(unused_imports)]
+pub use timers::{TimerId, cancel, schedule_every};
+
 use crate::sync::SpinLock;
 
 /// How many Signals there are at most: one bit of the pending mask each.
@@ -70,7 +77,6 @@ static PENDING: AtomicU32 = AtomicU32::new(0);
 /// # Panics
 ///
 /// For a `User` Signal past `MAX_USER`.
-#[cfg_attr(not(test), allow(dead_code))] // the drivers and the Shell (KFS-4) call it
 pub fn register(sig: Signal, callback: Callback) {
     CALLBACKS.lock()[sig.number() as usize] = Some(callback);
 }
@@ -80,7 +86,7 @@ pub fn register(sig: Signal, callback: Callback) {
 /// # Panics
 ///
 /// For a `User` Signal past `MAX_USER`.
-#[cfg_attr(not(test), allow(dead_code))] // the drivers and the Shell (KFS-4) call it
+#[cfg_attr(not(test), allow(dead_code))] // only the tests unregister so far
 pub fn unregister(sig: Signal) {
     CALLBACKS.lock()[sig.number() as usize] = None;
 }
@@ -91,7 +97,6 @@ pub fn unregister(sig: Signal) {
 /// # Panics
 ///
 /// For a `User` Signal past `MAX_USER`.
-#[cfg_attr(not(test), allow(dead_code))] // the drivers and the Shell (KFS-4) call it
 pub fn raise(sig: Signal) {
     PENDING.fetch_or(1 << sig.number(), Ordering::AcqRel);
 }

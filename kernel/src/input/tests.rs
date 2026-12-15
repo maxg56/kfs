@@ -35,3 +35,29 @@ fn queued_keys_reach_the_shell_through_dispatch() {
     assert!((0..5).map(|col| read_at(0, col).byte).eq(*b"kfs> "));
     dispatch(&mut shell, Key::Function(1));
 }
+
+/// The text left of the cursor on the VGA buffer.
+pub(super) fn before_cursor() -> alloc::string::String {
+    use crate::drivers::vga::{hardware_cursor, read_at};
+    let (row, col) = hardware_cursor();
+    (0..col).map(|c| read_at(row, c).byte as char).collect()
+}
+
+/// Has `signal raise 1` print its message at the next `catch_up`.
+pub(super) fn raise_a_printing_signal() {
+    use crate::testing::Buffer;
+    shell::run("signal raise 1", &mut Buffer::<64>::default());
+}
+
+#[test_case]
+fn a_signal_message_does_not_break_the_line_being_typed() {
+    let mut shell = Shell::new();
+    for key in [Key::Function(2), Key::Enter, Key::Char('e'), Key::Char('c')] {
+        dispatch(&mut shell, key);
+    }
+    raise_a_printing_signal();
+    catch_up(|| shell.redraw());
+    assert_eq!(before_cursor(), "kfs> ec");
+    catch_up(|| panic!("nothing printed since, yet a second redraw"));
+    dispatch(&mut shell, Key::Function(1));
+}
