@@ -151,7 +151,7 @@ fn queued_output_keeps_the_loop_from_sleeping_until_drained() {
     assert_eq!(write_str(1, "ok\n"), 3);
     assert!(output_pending());
     // Every IRQ is masked: if this slept, nothing would wake it and the test would time out.
-    with_irqs_masked(|| wait_for_interrupt_unless(crate::work_pending));
+    with_irqs_masked(|| wait_for_interrupt_unless(crate::input::work_pending));
     drain();
     assert!(!output_pending());
 }

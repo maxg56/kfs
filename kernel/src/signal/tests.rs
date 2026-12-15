@@ -169,6 +169,6 @@ fn a_pending_signal_keeps_the_loop_from_sleeping() {
     clean();
     raise(Signal::User(8));
     // Every IRQ is masked: if this slept, nothing would wake it and the test would time out.
-    with_irqs_masked(|| wait_for_interrupt_unless(crate::work_pending));
+    with_irqs_masked(|| wait_for_interrupt_unless(crate::input::work_pending));
     clean();
 }

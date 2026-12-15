@@ -77,18 +77,9 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
         while let Some(key) = drivers::keyboard::next_key() {
             input::dispatch(&mut shell, key);
         }
-        // After the keys, which may raise Signals; before the wait, which a pending one skips.
-        signal::deliver();
-        // Last: a command or a Signal's callback may have called `write`.
-        syscall::drain();
-        arch::x86::wait_for_interrupt_unless(work_pending);
+        // Signals, `write` output, then the wait; `get_line` does the same while it waits.
+        input::idle();
     }
-}
-
-/// Whether the `kmain` loop still has something to do: it runs with interrupts off, right
-/// before the loop would sleep, so whatever an interrupt left for the loop must show here.
-fn work_pending() -> bool {
-    drivers::keyboard::has_key() || signal::pending() || syscall::output_pending()
 }
 
 fn refuse(reason: &str) -> ! {
