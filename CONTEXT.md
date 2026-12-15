@@ -48,6 +48,10 @@ _Avoid_: ISR, IRQ handler, hook
 One interrupt of the PIT on IRQ0, 100 a second (`pit::HZ`); `pit::ticks()` counts them since boot. It is the Kernel's only clock: durations are in Ticks, and nothing here reads real time.
 _Avoid_: Timer interrupt, jiffy, clock cycle
 
+**Signal**:
+A numbered event (0-31: `Tick`, `Key`, then `User(0)` to `User(29)`) that any code raises with `signal::raise`, an Interrupt handler included, and that the Kernel delivers later, outside the interrupt, to the callback registered for it (`signal::register`), from the `kmain` loop. Raising only sets a bit, so a Signal raised twice before the delivery is delivered once. As opposed to an Interrupt handler, which runs inside the interrupt, on the interrupted code's stack, and may take no lock and print nothing: a Signal's callback runs with interrupts on and may do both. The recipient is the Kernel, there are no processes.
+_Avoid_: Event, message, Unix signal
+
 **EOI**:
 End Of Interrupt: the command the Kernel writes to the PIC (to the slave first for IRQs 8-15, then to the master) when it is done with an IRQ, so the PIC can raise the next one on that line.
 _Avoid_: Acknowledge, ack
