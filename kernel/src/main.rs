@@ -21,6 +21,7 @@ mod memory;
 mod multiboot;
 mod panic;
 mod shell;
+mod signal;
 mod stack;
 mod symbols;
 mod sync;
@@ -75,10 +76,16 @@ pub extern "C" fn kmain(magic: u32, info: u32) -> ! {
         while let Some(key) = drivers::keyboard::next_key() {
             input::dispatch(&mut shell, key);
         }
-        // Later work delivered outside interrupts (signals) goes here, before the wait,
-        // and its "something pending" test joins `has_key` below.
-        arch::x86::wait_for_interrupt_unless(drivers::keyboard::has_key);
+        // After the keys, which may raise Signals; before the wait, which a pending one skips.
+        signal::deliver();
+        arch::x86::wait_for_interrupt_unless(work_pending);
     }
+}
+
+/// Whether the `kmain` loop still has something to do: it runs with interrupts off, right
+/// before the loop would sleep, so whatever an interrupt left for the loop must show here.
+fn work_pending() -> bool {
+    drivers::keyboard::has_key() || signal::pending()
 }
 
 fn refuse(reason: &str) -> ! {
