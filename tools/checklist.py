@@ -142,7 +142,7 @@ def steps(m):
                   '"kfs> deux" again, the pending line kept')
     m.keys("f3"); m.type("help"); m.keys("ret")
     yield "help", ('Terminal 3: "kfs> help", then one line per command with what it does (help, clear, echo, '
-                   'color, read, reboot, halt, stack, gdt, idt, irq, int, panic, mem, page, heap, dump), then "kfs> "')
+                   'color, layout, read, reboot, halt, stack, gdt, idt, irq, int, panic, mem, page, heap, dump), then "kfs> "')
     m.type("clear"); m.keys("ret")
     yield "clear", 'Terminal 3 blank but for "kfs> " on the top row'
     m.type("stack"); m.keys("ret")
@@ -193,6 +193,24 @@ def steps(m):
                    'then "kfs> "; no page fault')
     m.type("dump"); m.keys("ret")
     yield "dump-usage", '"kfs> dump", "usage: dump <addr> [len]"; then "kfs> "'
+    m.type("layout"); m.keys("ret"); m.type("layout fr"); m.keys("ret")
+    yield "layout", '"kfs> layout", "layout: us", then "kfs> layout fr", "layout: fr"; then "kfs> "'
+    # The keys below are sent by their QEMU (US) names: the AZERTY layout turns them into other characters.
+    m.type("echo "); m.keys("q", "w", "e", "r", "t", "y", "ret")
+    yield "layout-azerty", '"kfs> echo azerty" (the keys q w e r t y), then "azerty"; then "kfs> "'
+    m.type("echo "); m.keys("1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "spc")
+    m.keys(*[f"shift-{n}" for n in "1234567890"], "spc", "semicolon", "comma", "shift-m", "less", "shift-less", "ret")
+    yield "layout-digits", ('"kfs> echo &\"\'(-_ 1234567890 m;?<>" then the same text on the next line: the digits row gives '
+                            '& \" \' ( - _ without Shift (the keys for é è ç à show nothing: the line editor takes only '
+                            'printable ASCII), the digits with Shift, then "m;?" (QEMU keys semicolon, '
+                            'comma, Shift-m), "<" and ">" from the 102nd key (QEMU "less"); then "kfs> "')
+    m.type("echo "); m.keys("alt_r-0", "alt_r-3", "alt_r-4", "alt_r-5", "alt_r-6", "alt_r-7", "alt_r-8", "alt_r-9", "alt_r-minus", "ret")
+    yield "layout-altgr", ('"kfs> echo @#{[|`\\^]" then the same text on the next line: AltGr with 0 3 4 5 6 7 8 9 and the '
+                           'key right of 0 gives @ # { [ | ` \\ ^ ]; then "kfs> "')
+    m.keys("l", "q", "y", "o", "u", "t", "spc", "u", "s", "ret")  # "layout us", typed with the AZERTY keys of its letters
+    yield "layout-us", '"kfs> layout us", "layout: us" (the a of layout was the q key); then "kfs> "'
+    m.type("echo qwerty"); m.keys("ret")
+    yield "layout-us-keys", '"kfs> echo qwerty", then "qwerty": QWERTY is back; then "kfs> "'
     m.type("echo a  b"); m.keys("ret")
     yield "echo", '"kfs> echo a  b" (two spaces), then "a b" (one space); then "kfs> "'
     m.type("read"); m.keys("ret"); m.type("abx"); m.keys("backspace"); m.type("c"); m.keys("left", "left"); m.type("Z")

@@ -152,6 +152,10 @@ _Avoid_: Warning, non-fatal panic, soft panic
 
 ### Input
 
+**Layout**:
+The table that turns a keyboard scancode into a character (US QWERTY or French AZERTY), plain, with Shift or with AltGr; chosen at run time with the Shell's `layout` command and read by the keyboard driver for each scancode.
+_Avoid_: Keymap, keyboard language
+
 **Shell**:
 The Kernel's debug command interpreter: it reads a line typed after the `kfs> ` prompt on the Active Terminal, runs the built-in command it names and writes the result back; each Terminal has its own pending line. Distinct from the Terminal itself.
 _Avoid_: Terminal, console, prompt
