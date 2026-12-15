@@ -14,7 +14,7 @@ const BREAKPOINT: u32 = 3;
 const PAGE_FAULT: u32 = 14;
 
 /// Each exception's mnemonic and name, by vector.
-const NAMES: [&str; EXCEPTIONS] = [
+pub(super) const NAMES: [&str; EXCEPTIONS] = [
     "#DE divide error",
     "#DB debug",
     "NMI non-maskable interrupt",

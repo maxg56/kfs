@@ -82,6 +82,12 @@ pub fn mask_register(slave: bool) -> u8 {
     read(if slave { SLAVE_COMMAND } else { MASTER_COMMAND } + 1)
 }
 
+/// Whether `irq` (0-15) is masked at the PIC.
+pub fn is_masked(irq: u8) -> bool {
+    let line = Line::of(irq);
+    read(line.data()) & 1 << line.bit != 0
+}
+
 /// Masks `irq` (0-15): the PIC no longer forwards it to the CPU.
 pub fn mask(irq: u8) {
     let line = Line::of(irq);

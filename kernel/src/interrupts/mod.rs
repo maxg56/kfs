@@ -52,6 +52,15 @@ pub fn count(irq: u8) -> u32 {
     COUNTS[usize::from(irq)].load(Ordering::Relaxed)
 }
 
+/// Whether a callback runs on `irq` (0-15).
+///
+/// # Panics
+///
+/// If `irq` is not 0-15.
+pub fn is_registered(irq: u8) -> bool {
+    CALLBACKS[usize::from(irq)].load().is_some()
+}
+
 /// Lets the CPU take interrupts (`sti`). Call it once the PIC, the IDT and the callbacks
 /// that must exist from the first interrupt are set; an IRQ stays masked until its driver
 /// registers a callback.

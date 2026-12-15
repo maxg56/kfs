@@ -122,3 +122,12 @@ fn enable_sets_the_interrupt_flag() {
         assert!(x86::interrupts_enabled());
     });
 }
+
+#[test_case]
+fn is_registered_follows_register_and_unregister() {
+    assert!(!is_registered(9));
+    register(9, note_call);
+    assert!(is_registered(9) && !is_registered(10));
+    unregister(9);
+    assert!(!is_registered(9));
+}

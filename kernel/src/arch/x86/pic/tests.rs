@@ -83,3 +83,13 @@ fn only_irq7_and_irq15_can_be_spurious() {
     assert!(is_spurious(7));
     assert!(is_spurious(15));
 }
+
+#[test_case]
+fn is_masked_follows_the_mask_register_of_either_pic() {
+    init();
+    assert!((0..16).all(|irq| is_masked(irq) == (irq != CASCADE_IRQ)));
+    unmask(12);
+    assert!(!is_masked(12) && is_masked(11));
+    mask(12);
+    assert!(is_masked(12));
+}

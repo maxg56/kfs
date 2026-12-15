@@ -35,7 +35,10 @@ global_asm!(
     "interrupt_stubs:",
     ".popsection",
     ".irp vector, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47",
-    "2:",
+    // Named and global, so the Symbol table names a gate's handler (`idt`, stack traces)
+    // and Rust can take the labels' addresses in tests.
+    ".global interrupt_stub_\\vector",
+    "interrupt_stub_\\vector:",
     ".if (\\vector >= 32) || !((1 << \\vector) & ERROR_CODES)",
     "push 0",
     ".endif",
@@ -43,7 +46,7 @@ global_asm!(
     "jmp interrupt_common",
     // The stub's address goes into the table.
     ".pushsection .rodata.interrupt_stubs, \"a\"",
-    ".long 2b",
+    ".long interrupt_stub_\\vector",
     ".popsection",
     ".endr",
     // Vector 0x80 (`int 0x80`): same shape, a 0 for the error code the CPU does not push.
@@ -54,6 +57,7 @@ global_asm!(
     "jmp interrupt_common",
     "",
     // The stack holds, lowest address first: vector, error code, EIP, CS, EFLAGS.
+    ".global interrupt_common",
     "interrupt_common:",
     "pushad",
     // A frame whose return address is the interrupted EIP (at ESP + 32 + 8): a stack trace

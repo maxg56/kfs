@@ -4,18 +4,22 @@
 
 #[cfg(test)]
 mod call;
+mod decode;
 mod handler;
 #[cfg(test)]
 mod raise;
 mod slot;
+mod software;
 mod stubs;
 
 #[cfg(test)]
 pub use call::int80;
+pub use decode::{GateInfo, Vector, classify};
 pub use handler::InterruptFrame;
 #[cfg(test)]
 pub use raise::raise_irq;
 pub use slot::{Handler, HandlerSlot};
+pub use software::raise_exception;
 
 use core::arch::asm;
 
@@ -90,12 +94,16 @@ pub fn init() {
 }
 
 /// Reads the IDTR.
-#[cfg(test)]
 pub fn sidt() -> Idtr {
     let mut idtr = Idtr { limit: 0, base: 0 };
     // SAFETY: `sidt` only stores the IDTR into `idtr`.
     unsafe { asm!("sidt [{}]", in(reg) &mut idtr, options(nostack, preserves_flags)) };
     idtr
+}
+
+/// The decoded gate of `vector`, or `None` if it is absent. The lock is held for the read only.
+pub fn gate(vector: u8) -> Option<GateInfo> {
+    decode::decode(IDT.lock()[usize::from(vector)].0)
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 use core::fmt::Write as _;
 
+use super::decode::GateKind;
 use super::*;
 use crate::arch::x86::eflags;
 use crate::terminal::{self, last_printed_line};
@@ -148,4 +149,42 @@ fn the_syscall_gate_is_a_0xee_kernel_code_gate_and_the_vectors_between_stay_abse
         idt[SYSCALL_VECTOR],
         Gate::new(stubs::syscall(), KERNEL_CODE, SYSCALL_GATE)
     );
+}
+
+#[test_case]
+fn gate_reads_the_live_table_and_the_absent_vectors_are_none() {
+    let gate = gate(33).unwrap();
+    assert_eq!(gate.offset, stubs::addresses()[33]);
+    assert_eq!(gate.selector, KERNEL_CODE);
+    assert_eq!((gate.kind, gate.dpl), (GateKind::Interrupt, 0));
+    assert_eq!(super::gate(255), None);
+}
+
+unsafe extern "C" {
+    // Labels of the stubs, which the Symbol table names the gates' handlers by.
+    static interrupt_stub_0: u8;
+    static interrupt_stub_14: u8;
+    static interrupt_stub_33: u8;
+    static interrupt_stub_47: u8;
+    static interrupt_common: u8;
+}
+
+#[test_case]
+fn each_stub_has_a_named_label_at_its_gate_address() {
+    // Only the labels' addresses are taken, never their contents.
+    let labels = [
+        (0, &raw const interrupt_stub_0),
+        (14, &raw const interrupt_stub_14),
+        (33, &raw const interrupt_stub_33),
+        (47, &raw const interrupt_stub_47),
+    ];
+    for (vector, label) in labels {
+        assert_eq!(
+            gate(vector).unwrap().offset,
+            label as u32,
+            "vector {vector}"
+        );
+    }
+    // The common stub follows the last one, so a trace through it is named too.
+    assert!(&raw const interrupt_common as u32 > labels[3].1 as u32);
 }
