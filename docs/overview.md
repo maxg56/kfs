@@ -24,7 +24,7 @@ The root [`README.md`](../README.md) is the short quick-start; this file goes de
 
 ## Prerequisites
 
-Arch package names (see the README): `rustup nasm grub xorriso mtools qemu-system-x86 gdb`. Also `python3` (for `make`, which builds the Symbol table, and `make checklist`). `rust-toolchain.toml` pins `nightly-2026-09-30` with `rust-src`; rustup installs it on first build. `build-std` and custom target specs need nightly (`.cargo/config.toml`).
+Arch package names (see the README): `rustup nasm grub xorriso mtools qemu-system-x86 gdb`. Also `python3` (for `make`, which builds the Symbol table, and `make checklist`). `rust-toolchain.toml` pins `nightly-2026-09-30` with `rust-src`; rustup installs it on first build. `build-std` and custom target specs need nightly (`.cargo/config.toml`). Cargo's future-incompatibility report is turned off there, as it only flagged SIMD intrinsics the Kernel never uses; re-enable it when bumping the nightly.
 
 On distros with `grub2-*` tools, override `GRUB_MKRESCUE` and `GRUB_DIR`.
 
