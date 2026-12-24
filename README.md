@@ -154,3 +154,7 @@ git tag kfs-N && git push origin kfs-N
 - [`docs/overview.md`](docs/overview.md): repository layout, and how each part of the Kernel works
 - [`docs/adr/`](docs/adr/): the decisions and their reasons
 - [`CONTEXT.md`](CONTEXT.md): the vocabulary used in the code and the docs
+
+## License
+
+The code is under the [MIT License](LICENSE). The ISO also contains GRUB, which has its own license, the GPLv3 or later.
