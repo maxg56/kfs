@@ -26,17 +26,7 @@ There are no processes and no user mode yet: that is the next milestone.
 
 ## Quick start
 
-### Boot a released ISO
-
-Download `kfs.iso` from the [Releases](../../releases) page, then:
-
-```sh
-qemu-system-i386 -cdrom kfs.iso
-```
-
-### Build from source
-
-On Arch:
+On Arch, this builds the ISO and boots it in QEMU:
 
 ```sh
 sudo pacman -S --needed python rustup nasm grub xorriso mtools qemu-system-x86 gdb
@@ -143,7 +133,7 @@ In AZERTY:
 
 [CI](.github/workflows/ci.yml) runs on every pull request and every push to `main`: `make lint` once, then `make test` and `make` in both profiles.
 
-Pushing a Milestone tag also builds a release-profile `kfs.iso` and publishes it, with its `kfs.iso.sha256`, on the [Releases](../../releases) page:
+Pushing a Milestone tag also publishes a source release on the [Releases](../../releases) page. The ISO is not attached, because it contains GRUB: build it with `make`.
 
 ```sh
 git tag kfs-N && git push origin kfs-N
@@ -157,4 +147,4 @@ git tag kfs-N && git push origin kfs-N
 
 ## License
 
-The code is under the [MIT License](LICENSE). The ISO also contains GRUB, which has its own license, the GPLv3 or later.
+The code is under the [MIT License](LICENSE). The ISO that `make` builds also contains GRUB, which has its own license, the GPLv3 or later.
