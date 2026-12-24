@@ -1,6 +1,15 @@
 # kfs
 
-An i386 Kernel written from scratch in Rust for the 42 "Kernel From Scratch" series. GRUB boots it in QEMU into four Terminals, each with a small debug Shell.
+An i386 Kernel written from scratch in Rust, with no external crates. GRUB boots it in QEMU into four Terminals, each with a small debug Shell. It is my work on the 42 school series "Kernel From Scratch", milestones 1 to 4.
+
+![The Kernel in QEMU: the boot banner, then the mem and page commands](docs/images/shell.png)
+
+- **Memory**: paging with the Kernel in the higher half, a bitmap allocator for physical memory, and `kmalloc` and `vmalloc` heaps.
+- **Interrupts**: exceptions, timer, keyboard, Signals, and a first `int 0x80` Syscall interface.
+- **Debugging**: stack traces with function names, register dumps on a panic, and Shell commands to inspect memory, the GDT and the IDT.
+- **Tests**: more than 370, run inside the Kernel under QEMU, in debug and release builds.
+
+There are no processes and no user mode yet: that is the next milestone.
 
 | Milestone | What it added |
 | --------- | ------------- |
